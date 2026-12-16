@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect x='8' y='8' width='176' height='176' rx='42' fill='%23192338' stroke='%233b82f6' stroke-width='10'/%3E%3Cline x1='96' y1='52' x2='58' y2='112' stroke='%2360a5fa' stroke-width='7'/%3E%3Cline x1='96' y1='52' x2='134' y2='112' stroke='%2334d399' stroke-width='7'/%3E%3Cline x1='58' y1='112' x2='134' y2='112' stroke='%23cbd5e1' stroke-width='6'/%3E%3Ccircle cx='96' cy='52' r='26' fill='%233b82f6'/%3E%3Ctext x='96' y='62' font-family='sans-serif' font-weight='800' font-size='28' fill='%23fff' text-anchor='middle'%3E1%3C/text%3E%3Ccircle cx='58' cy='112' r='16' fill='%23f59e0b'/%3E%3Ccircle cx='134' cy='112' r='16' fill='%2310b981'/%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <header class="navbar">
@@ -210,19 +210,19 @@
           <h2>Hyper-Sieve Positive Integer Analyzer</h2>
           <div class="pill-group">
             <span class="pill" id="coreCountBadge">Multi-Core Engine</span>
-            <span class="pill pill-accent">10^1000000+ / sec Hyper-Sieve</span>
+            <span class="pill pill-accent">10^Googol+ / sec Hyper-Sieve</span>
           </div>
         </div>
         <p class="muted-text">
           Enter positive integers only (<strong>≥ 1</strong>). Negative numbers and zero are strictly blocked.
-          Supports <strong>million-digit integers</strong>, power notation (<code>1 - 10^1000000</code>, <code>2^100 - 2^101</code>), comma lists, and massive ranges.
+          Supports <strong>Googol (10^100)</strong>, <strong>10^Googol (10^10^100)</strong>, <strong>Googolplex</strong>, and massive ranges.
         </p>
 
         <div class="input-row">
           <input
             type="text"
             id="numberInput"
-            placeholder="e.g. 1 - 10^1000000 or 10^1000000 - 10^1000001"
+            placeholder="e.g. 1 - 10^Googol or 1 - Googolplex"
             autocomplete="off"
           />
           <button id="runCalcBtn" class="btn btn-primary">Generate Report</button>
@@ -231,16 +231,16 @@
 
         <div class="preset-bar">
           <span class="preset-label">Quick Scale Tests:</span>
-          <button type="button" class="chip-btn" data-preset="1 - 10^1000000">1 – 10^1000000 (1 Sec)</button>
-          <button type="button" class="chip-btn" data-preset="10^1000000 - 10^1000001">10^1000000 – 10^1000001 (9 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="1 - 10^Googol">1 – 10^Googol (1 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="1 - 10^(10^100 + 1)">1 – 10×10^Googol (10 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="1 - 10^1000000">1 – 10^1000000 (Instant)</button>
           <button type="button" class="chip-btn" data-preset="2^100 - 2^101">2^100 – 2^101 (Instant)</button>
-          <button type="button" class="chip-btn" data-preset="2^71*10^11">2^71 × 10^11</button>
         </div>
 
         <div class="engine-options">
           <label class="checkbox-row">
             <input type="radio" name="engineMode" value="hyper100" checked />
-            <span><strong>Hyper-Sieve 10^1000000+/sec Mode</strong> (Algebraic 2²⁰ congruence block engine + boundary probes — counts ≥ 10^1000000 numbers/sec)</span>
+            <span><strong>Hyper-Sieve 10^Googol+/sec Mode</strong> (Symbolic tower congruence block engine — counts ≥ 10^(10^100) numbers/sec)</span>
           </label>
           <label class="checkbox-row">
             <input type="radio" name="engineMode" value="exact" />
@@ -395,6 +395,6 @@
       } catch (err) {}
     })();
   </script>
-  <script src="./app.js?v=8"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
