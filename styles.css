@@ -413,7 +413,6 @@ code {
   margin-top: 0.65rem;
 }
 
-/* Live Telemetry Grid */
 .progress-wrapper {
   margin-top: 1.15rem;
   padding-top: 1rem;
@@ -480,7 +479,6 @@ code {
   transition: width 0.15s ease;
 }
 
-/* Pinned Red Anomaly Box */
 .anomaly-pinned {
   border: 2px solid var(--danger);
   background: var(--danger-bg);
@@ -515,7 +513,6 @@ code {
   word-break: break-all;
 }
 
-/* Serial Results Grid */
 .results-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
@@ -574,7 +571,6 @@ code {
   color: var(--text-muted);
 }
 
-/* Admin Panel & Alerts */
 .admin-alerts-box {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
@@ -603,7 +599,6 @@ code {
   flex-wrap: wrap;
 }
 
-/* Modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;

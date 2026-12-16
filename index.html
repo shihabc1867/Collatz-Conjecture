@@ -20,7 +20,7 @@
       <div class="brand-logo">3n+1</div>
       <div>
         <h1 class="brand-title">Collatz Conjecture</h1>
-        <span class="brand-subtitle" id="syncStatusText">Local Mode</span>
+        <span class="brand-subtitle" id="syncStatusText">Cloud Connected</span>
       </div>
     </div>
 
@@ -167,14 +167,15 @@
           </div>
 
           <div class="form-group">
-            <label for="appsScriptUrlInput">Google Apps Script Web App URL (Optional Cloud Sync)</label>
+            <label for="appsScriptUrlInput">Google Apps Script Web App URL (Cloud Sync Connected)</label>
             <input
               type="url"
               id="appsScriptUrlInput"
+              value="https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec"
               placeholder="https://script.google.com/macros/s/.../exec"
             />
             <small class="muted-text">
-              Connects multiple phones to one shared Google Sheet for unique usernames & live anomaly notifications.
+              Connected to your Google Sheet for cross-device unique usernames, settings & live anomaly notifications.
             </small>
           </div>
 
@@ -337,6 +338,21 @@
     </div>
   </div>
 
+  <!-- Pre-configure Google Apps Script Cloud Endpoint before app.js initializes -->
+  <script>
+    (function () {
+      var DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec';
+      window.COLLATZ_DEFAULT_APPS_SCRIPT_URL = DEFAULT_APPS_SCRIPT_URL;
+      try {
+        var key = 'cc_admin_settings';
+        var current = JSON.parse(localStorage.getItem(key) || '{}');
+        if (!current.appsScriptUrl) {
+          current.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
+          localStorage.setItem(key, JSON.stringify(current));
+        }
+      } catch (err) {}
+    })();
+  </script>
   <script src="./app.js"></script>
 </body>
 </html>

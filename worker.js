@@ -1,17 +1,8 @@
 // Turbo Collatz Conjecture Worker Engine
-// 1) Mathematical 2^20 Congruence Sieve:
-//    Precomputes 1,048,576 residue classes mod 2^20.
-//    97.39% (1,021,248 classes) are proven strictly descending (N_t < N) for ALL q >= 1.
-//    Remaining 2.61% (27,328 survivor classes) already start 20 steps deep: 3^c * q + val!
-// 2) Hybrid Hardware uint53 + Unlimited BigInt Kernel:
-//    Numbers < 2^48 run in native CPU registers (zero heap allocation).
-//    Numbers >= 2^48 (including > 2^71 * 10^11, 1000+ digits) run bit-shifted BigInt
-//    and drop into native uint53 hardware registers as soon as they descend below 2^48!
-
 const K = 20;
 const MOD = 1 << K; // 1,048,576
 const MOD_BIG = BigInt(MOD);
-const SAFE_LIMIT = 281474976710656; // 2^48 (so 3n+1 < 2^50 < Number.MAX_SAFE_INTEGER)
+const SAFE_LIMIT = 281474976710656; // 2^48
 const SAFE_LIMIT_BIG = 281474976710656n;
 const MAX_STEPS = 2000000;
 
@@ -71,13 +62,11 @@ function initSieve() {
   }
 }
 
-// Fast native CPU-register trajectory for n < 2^48 with optional early-stop threshold
 function simulateFastNumber(startNum, stopBelowNum) {
   let n = startNum;
   let steps = 0;
   while (n > stopBelowNum && steps < MAX_STEPS) {
     if ((n & 1) === 0) {
-      // Divide by 2 (and strip trailing zeros up to 30 bits at once)
       n = n / 2;
     } else {
       n = (3 * n + 1) / 2;
@@ -89,7 +78,6 @@ function simulateFastNumber(startNum, stopBelowNum) {
   return BigInt(Math.floor(n));
 }
 
-// Unlimited-precision BigInt trajectory that drops into simulateFastNumber below 2^48
 function simulateArbitraryBigInt(startBig, stopBelowBig) {
   let n = startBig;
   let steps = 0;
@@ -164,13 +152,10 @@ self.onmessage = function (e) {
         const end = BigInt(slice.end);
         const totalInSlice = end - start + 1n;
 
-        // If range is large enough (>= 2 * MOD) and sieve is enabled, use 2^20 Congruence Sieve
         if (useSieve && totalInSlice >= MOD_BIG * 2n) {
-          // Align to first multiple of MOD >= start
           const firstBlockQ = (start + MOD_BIG - 1n) / MOD_BIG;
-          const lastBlockQ = end / MOD_BIG; // exclusive upper block
+          const lastBlockQ = end / MOD_BIG;
 
-          // 1. Prefix before first aligned 2^20 block
           const prefixEnd = firstBlockQ * MOD_BIG - 1n;
           for (let curr = start; curr <= prefixEnd; curr += 1n) {
             if (cancelled) break;
@@ -183,7 +168,6 @@ self.onmessage = function (e) {
           }
           maybeReport(false);
 
-          // 2. Full aligned 2^20 blocks (1,048,576 integers per block)
           const survLen = survivorR.length;
           const provenPerBlock = BigInt(MOD - survLen);
 
@@ -191,7 +175,6 @@ self.onmessage = function (e) {
             if (cancelled) break;
             const blockBase = q * MOD_BIG;
 
-            // Fast hardware path if blockBase * 3^20 fits safely under 2^48
             if (q < 80000n) {
               const qNum = Number(q);
               const baseNum = qNum * MOD;
@@ -207,7 +190,6 @@ self.onmessage = function (e) {
                 }
               }
             } else {
-              // Arbitrary precision BigInt path (handles 2^71 * 10^11 and 1000+ digit ranges!)
               for (let i = 0; i < survLen; i++) {
                 const candidate = blockBase + BigInt(survivorR[i]);
                 const post20 = survivorPow3Big[i] * q + BigInt(survivorVal[i]);
@@ -226,7 +208,6 @@ self.onmessage = function (e) {
             maybeReport(false);
           }
 
-          // 3. Suffix after last aligned 2^20 block
           const suffixStart = lastBlockQ * MOD_BIG;
           for (let curr = suffixStart; curr <= end; curr += 1n) {
             if (cancelled) break;
@@ -239,7 +220,6 @@ self.onmessage = function (e) {
           }
           maybeReport(false);
         } else {
-          // Direct high-speed simulation for smaller ranges
           for (let curr = start; curr <= end; curr += 1n) {
             if (cancelled) break;
             const stopThresh = curr > 1n ? curr - 1n : 1n;

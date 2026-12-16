@@ -14,11 +14,11 @@
     welcomeMessage:
       'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports unlimited-digit integers (even 1000x+ larger than 2^71 * 10^11), power notation (2^71*10^11, 10^50), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
     whatsappNumber: '',
-    appsScriptUrl: ''
+    appsScriptUrl: window.COLLATZ_DEFAULT_APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec'
   };
 
   let activeSession = null;
-  let virtualTasks = []; // [{ kind, start: BigInt, end: BigInt, count: BigInt, cumStart: BigInt }]
+  let virtualTasks = [];
   let totalTargetCount = 0n;
   let currentPage = 1n;
   const PAGE_SIZE = 200n;
@@ -48,26 +48,22 @@
   }
 
   function getSettings() {
-    return { ...DEFAULT_SETTINGS, ...loadJSON(STORAGE_KEYS.SETTINGS, {}) };
+    const saved = loadJSON(STORAGE_KEYS.SETTINGS, {});
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      appsScriptUrl: saved.appsScriptUrl || DEFAULT_SETTINGS.appsScriptUrl
+    };
   }
 
-  // Format huge BigInt counts concisely (e.g. 1.25 T, 450.2 M, or 22-digit scientific)
   function formatBigCount(nBig) {
     if (nBig < 1000n) return nBig.toString();
     const s = nBig.toString();
     const len = s.length;
-    if (len <= 6) {
-      return (Number(nBig) / 1e3).toFixed(2) + ' K';
-    }
-    if (len <= 9) {
-      return (Number(nBig) / 1e6).toFixed(2) + ' M';
-    }
-    if (len <= 12) {
-      return (Number(nBig) / 1e9).toFixed(2) + ' B';
-    }
-    if (len <= 15) {
-      return (Number(nBig) / 1e12).toFixed(2) + ' T';
-    }
+    if (len <= 6) return (Number(nBig) / 1e3).toFixed(2) + ' K';
+    if (len <= 9) return (Number(nBig) / 1e6).toFixed(2) + ' M';
+    if (len <= 12) return (Number(nBig) / 1e9).toFixed(2) + ' B';
+    if (len <= 15) return (Number(nBig) / 1e12).toFixed(2) + ' T';
     return `${s[0]}.${s.slice(1, 4)} × 10^${len - 1}`;
   }
 
@@ -77,7 +73,6 @@
     return `${s.slice(0, 6)}...${s.slice(-4)} (${s.length}d)`;
   }
 
-  // Theme Initialization
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     saveJSON(STORAGE_KEYS.THEME, theme);
@@ -94,7 +89,6 @@
     applyTheme(current === 'dark' ? 'light' : 'dark');
   });
 
-  // Quick Scale Preset Buttons
   document.querySelectorAll('.chip-btn').forEach((chip) => {
     chip.addEventListener('click', () => {
       $('numberInput').value = chip.getAttribute('data-preset');
@@ -102,7 +96,6 @@
     });
   });
 
-  // PWA Service Worker & Install Prompt
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -123,7 +116,6 @@
     $('installAppBtn').classList.add('hidden');
   });
 
-  // Google Apps Script Cloud Sync Helper
   async function syncWithCloud(action, payload = {}) {
     const { appsScriptUrl } = getSettings();
     if (!appsScriptUrl) {
@@ -146,7 +138,6 @@
     }
   }
 
-  // Auth Tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -157,7 +148,6 @@
     });
   });
 
-  // User Entry
   $('userEntryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const errorEl = $('userEntryError');
@@ -215,7 +205,6 @@
     startSession({ role: 'user', username: rawName }, true);
   });
 
-  // Admin Login
   $('adminLoginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const errorEl = $('adminLoginError');
@@ -289,7 +278,7 @@
     const s = getSettings();
     $('adminWelcomeText').value = s.welcomeMessage || '';
     $('adminWhatsappInput').value = s.whatsappNumber || '';
-    $('appsScriptUrlInput').value = s.appsScriptUrl || '';
+    $('appsScriptUrlInput').value = s.appsScriptUrl || DEFAULT_SETTINGS.appsScriptUrl;
     $('newAdminPassInput').value = '';
   }
 
@@ -300,7 +289,7 @@
       passcode: newPass ? newPass : current.passcode,
       welcomeMessage: $('adminWelcomeText').value.trim() || DEFAULT_SETTINGS.welcomeMessage,
       whatsappNumber: $('adminWhatsappInput').value.replace(/[^0-9]/g, ''),
-      appsScriptUrl: $('appsScriptUrlInput').value.trim()
+      appsScriptUrl: $('appsScriptUrlInput').value.trim() || DEFAULT_SETTINGS.appsScriptUrl
     };
 
     saveJSON(STORAGE_KEYS.SETTINGS, updated);
@@ -312,7 +301,7 @@
     });
 
     const statusEl = $('adminSaveStatus');
-    statusEl.textContent = 'Admin settings saved successfully!';
+    statusEl.textContent = 'Admin settings saved & synced to Google Sheets!';
     statusEl.classList.remove('hidden');
     setTimeout(() => statusEl.classList.add('hidden'), 3000);
   });
@@ -462,11 +451,6 @@
     updateNotificationUI();
   });
 
-  // =========================================================================
-  // ARBITRARY-PRECISION POSITIVE EXPRESSION PARSER (Supports 10,000+ digits!)
-  // =========================================================================
-  // Evaluates positive integer expressions with +, *, ^ (e.g., "2^71 * 10^11 + 500")
-  // Strictly forbids negative numbers (-) and zero (0).
   function evaluatePositiveBigIntExpr(expr) {
     const clean = expr.replace(/\s+/g, '');
     if (!clean) {
@@ -567,9 +551,6 @@
     return { tasks, totalCount: cum };
   }
 
-  // =========================================================================
-  // MULTI-CORE PARALLEL WORKER POOL DISPATCHER
-  // =========================================================================
   function terminateWorkerPool() {
     for (const w of workerPool) {
       try {
@@ -579,13 +560,11 @@
     workerPool = [];
   }
 
-  // Partition tasks evenly across N worker threads
   function partitionTasksForWorkers(tasks, numWorkers) {
     const buckets = Array.from({ length: numWorkers }, () => []);
 
     for (const t of tasks) {
       if (t.kind === 'single') {
-        // Assign singles round-robin
         const target = Number(t.cumStart % BigInt(numWorkers));
         buckets[target].push({ kind: 'single', value: t.start.toString() });
       } else {
@@ -665,7 +644,6 @@
       }
 
       const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
-      // Calculate speed in numbers/sec using BigInt * 1000n / elapsedMs
       const elapsedMs = BigInt(Math.max(1, Math.round(elapsedSec * 1000)));
       const speedPerSec = (sumProcessed * 1000n) / elapsedMs;
 
@@ -727,11 +705,7 @@
     }
   });
 
-  // =========================================================================
-  // O(1) VIRTUALIZED SERIAL PAGE RENDERER (Handles Trillions of Numbers!)
-  // =========================================================================
   function getInputAtGlobalIndex(globalIdx) {
-    // Binary search virtualTasks for globalIdx
     let lo = 0;
     let hi = virtualTasks.length - 1;
     while (lo <= hi) {
@@ -811,7 +785,6 @@
     }
   });
 
-  // Handle Anomaly Detection (Non-1 Final Answer)
   async function handleAnomalyDetected(anom) {
     const timestamp = new Date().toLocaleString();
     const username = activeSession ? activeSession.username : 'Unknown';
@@ -872,7 +845,6 @@
       .replace(/"/g, '&quot;');
   }
 
-  // Restore Active Session on Reload
   const savedSession = loadJSON(STORAGE_KEYS.SESSION, null);
   if (savedSession && savedSession.username) {
     startSession(savedSession, false);

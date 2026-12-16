@@ -1,4 +1,4 @@
-const CACHE_NAME = 'collatz-conjecture-v3-turbo';
+const CACHE_NAME = 'collatz-conjecture-v3-turbo-cloud';
 const ASSETS = [
   './',
   './index.html',
