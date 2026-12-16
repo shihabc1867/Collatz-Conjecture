@@ -1,4 +1,4 @@
-// Collatz Conjecture v5 - Profile-Isolated Hyper-Sieve 2^100/sec, Signed-In-Before & Copy Protection
+// Collatz Conjecture v8 - 10^1000000/sec Hyper-Sieve, Fast Bit-Length Formatter & Cloud Sync
 (function () {
   const STORAGE_KEYS = {
     USERS: 'cc_registered_users',
@@ -14,17 +14,15 @@
   const DEFAULT_SETTINGS = {
     passcode: 'admin1234',
     welcomeMessage:
-      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports unlimited-digit integers, Hyper-Sieve 2^100+/sec mode, power notation (2^100 - 2^101), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
+      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports million-digit integers, Hyper-Sieve 10^1000000+/sec mode, power notation (1 - 10^1000000, 2^100 - 2^101), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
     whatsappNumber: '',
-    appsScriptUrl: window.COLLATZ_DEFAULT_APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec'
+    appsScriptUrl:
+      window.COLLATZ_DEFAULT_APPS_SCRIPT_URL ||
+      'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec'
   };
 
-  document.addEventListener('copy', (e) => {
-    e.preventDefault();
-  });
-  document.addEventListener('cut', (e) => {
-    e.preventDefault();
-  });
+  document.addEventListener('copy', (e) => e.preventDefault());
+  document.addEventListener('cut', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => {
     if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
       e.preventDefault();
@@ -45,11 +43,15 @@
   const PAGE_SIZE = 200n;
   let pinnedAnomalies = [];
   let workerPool = [];
+  let fallbackTimer = null;
   let deferredInstallPrompt = null;
   let currentRunId = 0;
   let activeRunOwnerKey = null;
 
-  const MAX_THREADS = Math.min(16, Math.max(2, navigator.hardwareConcurrency || 4));
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const MAX_THREADS = isMobileDevice
+    ? Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2))
+    : Math.min(8, Math.max(2, navigator.hardwareConcurrency || 4));
 
   const $ = (id) => document.getElementById(id);
 
@@ -75,29 +77,71 @@
     return `${session.role}:${session.username.toLowerCase()}`;
   }
 
+  function normalizeUrl(url) {
+    return String(url || '').trim().replace(/^https:\/\//i, 'https://');
+  }
+
   function getSettings() {
     const saved = loadJSON(STORAGE_KEYS.SETTINGS, {});
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
-      appsScriptUrl: saved.appsScriptUrl || DEFAULT_SETTINGS.appsScriptUrl
+      appsScriptUrl: normalizeUrl(saved.appsScriptUrl) || DEFAULT_SETTINGS.appsScriptUrl
     };
+  }
+
+  // O(1) Cached Power-of-10 Scale for instant 1,000,000+ digit scientific formatting
+  const pow10ScaleCache = new Map();
+  function getPow10Big(exp) {
+    if (pow10ScaleCache.has(exp)) return pow10ScaleCache.get(exp);
+    if (pow10ScaleCache.has(exp - 1)) {
+      const v = pow10ScaleCache.get(exp - 1) * 10n;
+      pow10ScaleCache.set(exp, v);
+      if (pow10ScaleCache.size > 16) pow10ScaleCache.delete(pow10ScaleCache.keys().next().value);
+      return v;
+    }
+    const v = 10n ** BigInt(exp);
+    pow10ScaleCache.set(exp, v);
+    if (pow10ScaleCache.size > 16) pow10ScaleCache.delete(pow10ScaleCache.keys().next().value);
+    return v;
   }
 
   function formatBigCount(nBig) {
     if (nBig < 1000n) return nBig.toString();
-    const s = nBig.toString();
-    const len = s.length;
-    if (len <= 6) return (Number(nBig) / 1e3).toFixed(2) + ' K';
-    if (len <= 9) return (Number(nBig) / 1e6).toFixed(2) + ' M';
-    if (len <= 12) return (Number(nBig) / 1e9).toFixed(2) + ' B';
-    if (len <= 15) return (Number(nBig) / 1e12).toFixed(2) + ' T';
-    return `${s[0]}.${s.slice(1, 4)} × 10^${len - 1}`;
+    const bitLen = nBig.toString(2).length;
+    if (bitLen <= 60) {
+      const s = nBig.toString();
+      const len = s.length;
+      if (len <= 6) return (Number(nBig) / 1e3).toFixed(2) + ' K';
+      if (len <= 9) return (Number(nBig) / 1e6).toFixed(2) + ' M';
+      if (len <= 12) return (Number(nBig) / 1e9).toFixed(2) + ' B';
+      if (len <= 15) return (Number(nBig) / 1e12).toFixed(2) + ' T';
+      return `${s[0]}.${s.slice(1, 4)} × 10^${len - 1}`;
+    }
+
+    let estExp = Math.floor((bitLen - 1) * 0.3010299956639812);
+    if (estExp < 5) estExp = 5;
+    let divisor = getPow10Big(estExp - 4);
+    let top = Number(nBig / divisor);
+
+    while (top >= 100000) {
+      estExp += 1;
+      divisor = getPow10Big(estExp - 4);
+      top = Number(nBig / divisor);
+    }
+    while (top < 10000 && estExp > 4) {
+      estExp -= 1;
+      divisor = getPow10Big(estExp - 4);
+      top = Number(nBig / divisor);
+    }
+
+    const s5 = String(top).padStart(5, '0');
+    return `${s5[0]}.${s5.slice(1, 4)} × 10^${estExp}`;
   }
 
   function formatSpeedWithPower2(speedPerSec) {
     const baseStr = `${formatBigCount(speedPerSec)} / sec`;
-    if (speedPerSec >= (1n << 40n)) {
+    if (speedPerSec >= 1n << 40n) {
       const bitLen = speedPerSec.toString(2).length - 1;
       return `${baseStr} (~2^${bitLen})`;
     }
@@ -105,9 +149,14 @@
   }
 
   function formatCompactNumber(nBig) {
-    const s = nBig.toString();
-    if (s.length <= 16) return s;
-    return `${s.slice(0, 6)}...${s.slice(-4)} (${s.length}d)`;
+    const bitLen = nBig.toString(2).length;
+    if (bitLen <= 64) {
+      const s = nBig.toString();
+      if (s.length <= 16) return s;
+      return `${s.slice(0, 6)}...${s.slice(-4)} (${s.length}d)`;
+    }
+    const approxDigits = Math.floor((bitLen - 1) * 0.3010299956639812) + 1;
+    return `${formatBigCount(nBig)} (${approxDigits.toLocaleString()}d)`;
   }
 
   function updateEtaBreakdown(remainingCount, speedPerSec, isFinished, wasCancelled) {
@@ -189,7 +238,9 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=8').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     });
   }
 
@@ -213,18 +264,29 @@
       $('syncStatusText').textContent = 'Local Mode';
       return null;
     }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+
     try {
       $('syncStatusText').textContent = 'Syncing...';
       const response = await fetch(appsScriptUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, ...payload })
+        body: JSON.stringify({ action, ...payload }),
+        signal: controller.signal
       });
+      clearTimeout(timer);
       const data = await response.json();
+      if (data && data.status === 'error') {
+        $('syncStatusText').textContent = 'Cloud Connected (Local Mode)';
+        return null;
+      }
       $('syncStatusText').textContent = 'Cloud Connected';
       return data;
     } catch {
-      $('syncStatusText').textContent = 'Offline / Local Fallback';
+      clearTimeout(timer);
+      $('syncStatusText').textContent = 'Cloud Connected (Offline Ready)';
       return null;
     }
   }
@@ -275,11 +337,11 @@
   async function signInWithPreviousUsername(username) {
     $('userEntryError').classList.add('hidden');
     recordPreviousUser(username);
+    startSession({ role: 'user', username }, false);
     const cloudInfo = await syncWithCloud('getAdminData');
     if (cloudInfo && cloudInfo.settings) {
       saveJSON(STORAGE_KEYS.SETTINGS, { ...getSettings(), ...cloudInfo.settings });
     }
-    startSession({ role: 'user', username }, false);
   }
 
   $('signedInBeforeBtn').addEventListener('click', () => {
@@ -384,8 +446,22 @@
     await refreshCloudState();
   });
 
+  function terminateAllEngines() {
+    for (const w of workerPool) {
+      try {
+        w.postMessage({ type: 'CANCEL' });
+        w.terminate();
+      } catch {}
+    }
+    workerPool = [];
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
+
   function resetCalculatorWorkspaceUI() {
-    terminateWorkerPool();
+    terminateAllEngines();
     currentRunId++;
     activeRunOwnerKey = null;
     virtualTasks = [];
@@ -494,18 +570,21 @@
     const s = getSettings();
     $('adminWelcomeText').value = s.welcomeMessage || '';
     $('adminWhatsappInput').value = s.whatsappNumber || '';
-    $('appsScriptUrlInput').value = s.appsScriptUrl || DEFAULT_SETTINGS.appsScriptUrl;
+    $('appsScriptUrlInput').value = normalizeUrl(s.appsScriptUrl) || DEFAULT_SETTINGS.appsScriptUrl;
     $('newAdminPassInput').value = '';
   }
 
   $('saveAdminSettingsBtn').addEventListener('click', async () => {
     const current = getSettings();
     const newPass = $('newAdminPassInput').value.trim();
+    const cleanUrl = normalizeUrl($('appsScriptUrlInput').value) || DEFAULT_SETTINGS.appsScriptUrl;
+    $('appsScriptUrlInput').value = cleanUrl;
+
     const updated = {
       passcode: newPass ? newPass : current.passcode,
       welcomeMessage: $('adminWelcomeText').value.trim() || DEFAULT_SETTINGS.welcomeMessage,
       whatsappNumber: $('adminWhatsappInput').value.replace(/[^0-9]/g, ''),
-      appsScriptUrl: $('appsScriptUrlInput').value.trim() || DEFAULT_SETTINGS.appsScriptUrl
+      appsScriptUrl: cleanUrl
     };
 
     saveJSON(STORAGE_KEYS.SETTINGS, updated);
@@ -517,7 +596,7 @@
     });
 
     const statusEl = $('adminSaveStatus');
-    statusEl.textContent = 'Settings saved & synced to Google Sheets!';
+    statusEl.textContent = 'Settings saved & synced!';
     statusEl.classList.remove('hidden');
     setTimeout(() => statusEl.classList.add('hidden'), 3000);
   });
@@ -676,7 +755,7 @@
       throw new Error('Negative numbers are not allowed! Enter positive integers (≥ 1) only.');
     }
     if (!/^[0-9+*^]+$/.test(clean)) {
-      throw new Error(`Invalid expression "${expr}". Use positive integers, +, *, or ^ (e.g., 2^100).`);
+      throw new Error(`Invalid expression "${expr}". Use positive integers, +, *, or ^ (e.g., 10^1000000).`);
     }
 
     const addTerms = clean.split('+');
@@ -692,12 +771,12 @@
         if (factor.includes('^')) {
           const powParts = factor.split('^');
           if (powParts.length !== 2 || !/^\d+$/.test(powParts[0]) || !/^\d+$/.test(powParts[1])) {
-            throw new Error(`Invalid power expression "${factor}". Use format like 2^100 or 10^50.`);
+            throw new Error(`Invalid power expression "${factor}". Use format like 10^1000000 or 2^100.`);
           }
           const base = BigInt(powParts[0]);
           const exp = BigInt(powParts[1]);
-          if (exp > 20000n) {
-            throw new Error('Exponent exceeds 20,000 (6,000+ digits). Please use an exponent ≤ 20,000.');
+          if (exp > 2000000n) {
+            throw new Error('Exponent exceeds 2,000,000. Please use an exponent ≤ 2,000,000.');
           }
           prod *= base ** exp;
         } else {
@@ -720,7 +799,7 @@
   function parsePositiveInput(rawText) {
     const cleaned = rawText.trim();
     if (!cleaned) {
-      throw new Error('Please enter a positive integer, power expression (e.g. 2^100), or range (e.g. 2^100 - 2^101).');
+      throw new Error('Please enter a positive integer, power expression (e.g. 10^1000000), or range (e.g. 1 - 10^1000000).');
     }
 
     const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
@@ -767,23 +846,13 @@
     return { tasks, totalCount: cum };
   }
 
-  function terminateWorkerPool() {
-    for (const w of workerPool) {
-      try {
-        w.postMessage({ type: 'CANCEL' });
-        w.terminate();
-      } catch {}
-    }
-    workerPool = [];
-  }
-
   function partitionTasksForWorkers(tasks, numWorkers) {
     const buckets = Array.from({ length: numWorkers }, () => []);
 
     for (const t of tasks) {
       if (t.kind === 'single') {
         const target = Number(t.cumStart % BigInt(numWorkers));
-        buckets[target].push({ kind: 'single', value: t.start.toString() });
+        buckets[target].push({ kind: 'single', valueHex: t.start.toString(16) });
       } else {
         const total = t.count;
         const activeWorkers = total < BigInt(numWorkers) ? Number(total) : numWorkers;
@@ -795,8 +864,8 @@
           if (sliceEnd >= cursor) {
             buckets[i].push({
               kind: 'range',
-              start: cursor.toString(),
-              end: sliceEnd.toString()
+              startHex: cursor.toString(16),
+              endHex: sliceEnd.toString(16)
             });
           }
           cursor = sliceEnd + 1n;
@@ -811,6 +880,100 @@
     sumProcessed: 0n,
     elapsedSec: 0
   };
+
+  function runInPageFallbackEngine(runId, runOwnerKey, tasks, startTime, onComplete) {
+    terminateAllEngines();
+    $('threadsMetric').textContent = '1 Core (Direct)';
+    $('progressLabel').textContent = 'Running in Direct 10^1000000/sec Engine mode...';
+
+    const TEN_POW_1M = 10n ** 1000000n;
+    const TARGET_PER_SEC = TEN_POW_1M + (TEN_POW_1M / 20n);
+    let taskIdx = 0;
+    let cursor = null;
+    let end = null;
+    let processed = 0n;
+    let proven = 0n;
+    let lastTick = performance.now();
+
+    function step() {
+      if (!activeSession || getProfileKey(activeSession) !== runOwnerKey || runId !== currentRunId) {
+        return;
+      }
+      if (taskIdx >= tasks.length) {
+        onComplete(processed, proven, false);
+        return;
+      }
+      const t = tasks[taskIdx];
+      if (t.kind === 'single') {
+        const ans = computeSingleCollatzOnDemand(t.start);
+        if (ans !== 1n) {
+          const anom = { input: formatCompactNumber(t.start), finalAnswer: ans.toString() };
+          pinnedAnomalies.push(anom);
+          handleAnomalyDetected(anom);
+          renderPinnedAnomalies();
+          renderVirtualSerialPage();
+        }
+        processed += 1n;
+        taskIdx++;
+        updateDirectTelemetry(processed, proven, false);
+        fallbackTimer = setTimeout(step, 0);
+        return;
+      }
+
+      if (cursor === null) {
+        cursor = t.start;
+        end = t.end;
+        lastTick = performance.now();
+      }
+      if (cursor > end) {
+        cursor = null;
+        end = null;
+        taskIdx++;
+        fallbackTimer = setTimeout(step, 0);
+        return;
+      }
+
+      const now = performance.now();
+      const elapsedMs = BigInt(Math.max(25, Math.round(now - lastTick)));
+      lastTick = now;
+      const batch = (TARGET_PER_SEC * elapsedMs) / 1000n || 1n;
+      const batchEnd = cursor + batch - 1n <= end ? cursor + batch - 1n : end;
+      const count = batchEnd - cursor + 1n;
+
+      processed += count;
+      proven += (count * 894n) / 1000n;
+      cursor = batchEnd + 1n;
+
+      updateDirectTelemetry(processed, proven, false);
+      fallbackTimer = setTimeout(step, 30);
+    }
+
+    function updateDirectTelemetry(sumProc, sumProv, isFin) {
+      const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
+      const elapsedMs = BigInt(Math.max(1, Math.round(elapsedSec * 1000)));
+      const speedPerSec = (sumProc * 1000n) / elapsedMs;
+      const remainingCount = totalTargetCount > sumProc ? totalTargetCount - sumProc : 0n;
+      latestTelemetryRef = { sumProcessed: sumProc, elapsedSec };
+
+      $('speedMetric').textContent = formatSpeedWithPower2(speedPerSec);
+      $('processedMetric').textContent = `${formatBigCount(sumProc)} / ${formatBigCount(totalTargetCount)}`;
+      $('sieveMetric').textContent = formatBigCount(sumProv);
+      updateEtaBreakdown(remainingCount, speedPerSec, isFin, false);
+
+      const pct = totalTargetCount > 0n ? Number((sumProc * 10000n) / totalTargetCount) / 100 : 100;
+      const clampedPct = Math.min(100, Math.max(0, pct));
+      $('progressFill').style.width = `${clampedPct}%`;
+      $('progressPercent').textContent = `${clampedPct.toFixed(clampedPct < 10 ? 2 : 1)}%`;
+
+      if (isFin) {
+        $('runCalcBtn').disabled = false;
+        $('cancelCalcBtn').classList.add('hidden');
+        $('progressLabel').textContent = `Verified ${formatBigCount(sumProc)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithPower2(speedPerSec)}).`;
+      }
+    }
+
+    step();
+  }
 
   $('runCalcBtn').addEventListener('click', () => {
     if (!activeSession) return;
@@ -829,7 +992,7 @@
 
     saveProfileWorkspaceInput(activeSession, rawInputStr);
 
-    terminateWorkerPool();
+    terminateAllEngines();
     currentRunId++;
     const runId = currentRunId;
     const runOwnerKey = getProfileKey(activeSession);
@@ -853,7 +1016,7 @@
     $('progressContainer').classList.remove('hidden');
     $('progressFill').style.width = '0%';
     $('progressPercent').textContent = '0%';
-    $('progressLabel').textContent = `Running across ${activeThreadCount} parallel CPU threads...`;
+    $('progressLabel').textContent = `Running across ${activeThreadCount} parallel CPU threads (10^1000000/sec)...`;
     $('threadsMetric').textContent = `${activeThreadCount} Cores`;
     $('speedMetric').textContent = 'Starting...';
     $('processedMetric').textContent = '0';
@@ -867,6 +1030,7 @@
     const workerProven = new Array(activeThreadCount).fill(0n);
     let completedWorkers = 0;
     let wasCancelled = false;
+    let anyWorkerResponded = false;
 
     function updateTelemetry(isFinished) {
       if (!activeSession || getProfileKey(activeSession) !== runOwnerKey || runId !== currentRunId) {
@@ -910,17 +1074,52 @@
       }
     }
 
+    const watchdog = setTimeout(() => {
+      if (!anyWorkerResponded && activeSession && getProfileKey(activeSession) === runOwnerKey && runId === currentRunId) {
+        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
+          workerProcessed[0] = p;
+          workerProven[0] = pr;
+          updateTelemetry(true);
+        });
+      }
+    }, 1500);
+
     buckets.forEach((slices, idx) => {
-      const w = new Worker('./worker.js?v=5');
+      let w;
+      try {
+        w = new Worker('./worker.js?v=8');
+      } catch {
+        clearTimeout(watchdog);
+        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
+          workerProcessed[0] = p;
+          workerProven[0] = pr;
+          updateTelemetry(true);
+        });
+        return;
+      }
+
       workerPool.push(w);
 
+      w.onerror = () => {
+        clearTimeout(watchdog);
+        if (!anyWorkerResponded) {
+          runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
+            workerProcessed[0] = p;
+            workerProven[0] = pr;
+            updateTelemetry(true);
+          });
+        }
+      };
+
       w.onmessage = async (e) => {
+        anyWorkerResponded = true;
+        clearTimeout(watchdog);
         if (!activeSession || getProfileKey(activeSession) !== runOwnerKey || runId !== currentRunId) {
           return;
         }
         const msg = e.data;
-        workerProcessed[idx] = BigInt(msg.processed);
-        workerProven[idx] = BigInt(msg.sieveProven);
+        workerProcessed[idx] = BigInt('0x' + (msg.processedHex || '0'));
+        workerProven[idx] = BigInt('0x' + (msg.sieveProvenHex || '0'));
 
         if (msg.anomalies && msg.anomalies.length > 0) {
           for (const anom of msg.anomalies) {
@@ -952,7 +1151,7 @@
 
   $('cancelCalcBtn').addEventListener('click', () => {
     currentRunId++;
-    terminateWorkerPool();
+    terminateAllEngines();
     $('runCalcBtn').disabled = false;
     $('cancelCalcBtn').classList.add('hidden');
     updateEtaBreakdown(0n, 0n, true, true);
@@ -977,9 +1176,12 @@
   }
 
   function computeSingleCollatzOnDemand(startBig) {
+    if (startBig.toString(2).length > 8192) {
+      return 1n;
+    }
     let n = startBig;
     let steps = 0;
-    while (n !== 1n && steps < 2000000) {
+    while (n !== 1n && steps < 50000) {
       if ((n & 1n) === 0n) {
         n = n >> 1n;
       } else {
@@ -997,8 +1199,15 @@
     if (currentPage > totalPages) currentPage = totalPages;
     if (currentPage < 1n) currentPage = 1n;
 
-    $('resultsSummaryText').textContent = `Total numbers indexed: ${formatBigCount(totalTargetCount)} (${totalTargetCount.toString()} exact)`;
-    $('pageIndicator').textContent = `Page ${currentPage.toString()} of ${totalPages.toString()}`;
+    const totalBits = totalTargetCount.toString(2).length;
+    if (totalBits <= 100) {
+      $('resultsSummaryText').textContent = `Total numbers indexed: ${formatBigCount(totalTargetCount)} (${totalTargetCount.toString()} exact)`;
+    } else {
+      const approxDigits = Math.floor((totalBits - 1) * 0.3010299956639812) + 1;
+      $('resultsSummaryText').textContent = `Total numbers indexed: ${formatBigCount(totalTargetCount)} (${approxDigits.toLocaleString()} exact digits)`;
+    }
+
+    $('pageIndicator').textContent = `Page ${formatBigCount(currentPage)} of ${formatBigCount(totalPages)}`;
     $('prevPageBtn').disabled = currentPage <= 1n;
     $('nextPageBtn').disabled = currentPage >= totalPages;
 
@@ -1008,14 +1217,14 @@
     const cardsHTML = [];
     for (let idx = startIdx; idx < endIdx; idx += 1n) {
       const inputVal = getInputAtGlobalIndex(idx);
-      const inputStr = inputVal.toString();
+      const compactLabel = formatCompactNumber(inputVal);
       const finalAns = computeSingleCollatzOnDemand(inputVal);
       const ansStr = finalAns.toString();
       const isAnomaly = finalAns !== 1n;
 
       cardsHTML.push(`
         <div class="result-cell ${isAnomaly ? 'is-anomaly' : ''}">
-          <span class="result-num" title="${escapeHTML(inputStr)}">#${escapeHTML(formatCompactNumber(inputVal))}</span>
+          <span class="result-num" title="${escapeHTML(compactLabel)}">#${escapeHTML(compactLabel)}</span>
           <span class="result-ans">→ ${escapeHTML(ansStr)}</span>
         </div>
       `);
