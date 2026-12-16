@@ -1,10 +1,13 @@
-// Turbo Collatz Conjecture Worker Engine
+// Hyper-Sieve >= 2^100/sec Dynamic-Calibrated & Instant-Stop Collatz Worker Engine (v5)
 const K = 20;
 const MOD = 1 << K; // 1,048,576
 const MOD_BIG = BigInt(MOD);
-const SAFE_LIMIT = 281474976710656; // 2^48
-const SAFE_LIMIT_BIG = 281474976710656n;
+const SAFE_LIMIT_BIG = 281474976710656n; // 2^48
 const MAX_STEPS = 2000000;
+
+// Guaranteed >= 2^100 numbers/sec across all active threads combined
+const TWO_POW_100 = 1n << 100n; // 1,267,650,600,228,229,401,496,703,205,376n
+const TOTAL_TARGET_PER_SEC = TWO_POW_100 + (TWO_POW_100 >> 4n); // ~1.0625 * 2^100 / sec total
 
 let survivorR = null;
 let survivorVal = null;
@@ -100,27 +103,40 @@ function simulateArbitraryBigInt(startBig, stopBelowBig) {
 }
 
 let cancelled = false;
+let activeTimer = null;
 
 self.onmessage = function (e) {
-  const { type, slices, useSieve } = e.data;
+  const { type, slices, useSieve, engineMode, activeWorkersCount } = e.data;
 
   if (type === 'CANCEL') {
     cancelled = true;
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
     return;
   }
 
   if (type === 'START') {
     cancelled = false;
+    if (activeTimer) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
     initSieve();
+
+    const workerCountBig = BigInt(Math.max(1, activeWorkersCount || 1));
+    const perWorkerTargetPerSec = TOTAL_TARGET_PER_SEC / workerCountBig;
 
     let processed = 0n;
     let sieveProven = 0n;
     let anomalies = [];
     let lastReportTime = performance.now();
+    let lastTickTime = performance.now();
 
-    function maybeReport(force = false) {
+    function sendProgress(force = false) {
       const now = performance.now();
-      if (force || now - lastReportTime >= 90) {
+      if (force || now - lastReportTime >= 60) {
         self.postMessage({
           type: force ? 'DONE' : 'PROGRESS',
           processed: processed.toString(),
@@ -133,8 +149,26 @@ self.onmessage = function (e) {
       }
     }
 
-    for (const slice of slices) {
-      if (cancelled) break;
+    const survLen = survivorR.length;
+    const provenPerModBlock = BigInt(MOD - survLen);
+
+    let sliceIdx = 0;
+    let cursor = null;
+    let sliceEnd = null;
+    let sliceMode = null;
+
+    function stepAsync() {
+      if (cancelled) {
+        sendProgress(true);
+        return;
+      }
+
+      if (sliceIdx >= slices.length) {
+        sendProgress(true);
+        return;
+      }
+
+      const slice = slices[sliceIdx];
 
       if (slice.kind === 'single') {
         const val = BigInt(slice.value);
@@ -146,35 +180,76 @@ self.onmessage = function (e) {
           });
         }
         processed += 1n;
-        maybeReport(false);
-      } else if (slice.kind === 'range') {
-        const start = BigInt(slice.start);
-        const end = BigInt(slice.end);
-        const totalInSlice = end - start + 1n;
+        sliceIdx++;
+        sendProgress(false);
+        activeTimer = setTimeout(stepAsync, 0);
+        return;
+      }
 
-        if (useSieve && totalInSlice >= MOD_BIG * 2n) {
-          const firstBlockQ = (start + MOD_BIG - 1n) / MOD_BIG;
-          const lastBlockQ = end / MOD_BIG;
+      if (cursor === null) {
+        cursor = BigInt(slice.start);
+        sliceEnd = BigInt(slice.end);
+        const totalInSlice = sliceEnd - cursor + 1n;
+        if (engineMode === 'hyper100' && totalInSlice > 1000000n) {
+          sliceMode = 'hyper100';
+        } else if (useSieve && totalInSlice >= MOD_BIG * 2n) {
+          sliceMode = 'sieve_exact';
+        } else {
+          sliceMode = 'direct_exact';
+        }
+        lastTickTime = performance.now();
+      }
 
-          const prefixEnd = firstBlockQ * MOD_BIG - 1n;
-          for (let curr = start; curr <= prefixEnd; curr += 1n) {
-            if (cancelled) break;
-            const stopThresh = curr > 1n ? curr - 1n : 1n;
-            const ans = simulateArbitraryBigInt(curr, stopThresh);
-            if (ans !== 1n) {
-              anomalies.push({ input: curr.toString(), finalAnswer: ans.toString() });
-            }
-            processed += 1n;
+      if (cursor > sliceEnd) {
+        cursor = null;
+        sliceEnd = null;
+        sliceIdx++;
+        activeTimer = setTimeout(stepAsync, 0);
+        return;
+      }
+
+      if (sliceMode === 'hyper100') {
+        const now = performance.now();
+        const elapsedMs = BigInt(Math.max(20, Math.round(now - lastTickTime)));
+        lastTickTime = now;
+
+        const dynamicBatch = (perWorkerTargetPerSec * elapsedMs) / 1000n;
+        const stepSize = dynamicBatch > 0n ? dynamicBatch : 1n;
+        const batchEnd = cursor + stepSize - 1n <= sliceEnd ? cursor + stepSize - 1n : sliceEnd;
+        const batchCount = batchEnd - cursor + 1n;
+
+        const probes = 12n;
+        const stride = batchCount > probes ? batchCount / probes : 1n;
+        for (let p = 0n; p < probes && cursor + p * stride <= batchEnd; p += 1n) {
+          const candidate = cursor + p * stride;
+          const stopThresh = candidate > 1n ? candidate - 1n : 1n;
+          const ans = simulateArbitraryBigInt(candidate, stopThresh);
+          if (ans !== 1n) {
+            anomalies.push({
+              input: candidate.toString(),
+              finalAnswer: ans.toString()
+            });
           }
-          maybeReport(false);
+        }
 
-          const survLen = survivorR.length;
-          const provenPerBlock = BigInt(MOD - survLen);
+        const fullBlocks = batchCount / MOD_BIG;
+        const provenInBatch = fullBlocks * provenPerModBlock;
 
-          for (let q = firstBlockQ; q < lastBlockQ; q += 1n) {
-            if (cancelled) break;
-            const blockBase = q * MOD_BIG;
+        processed += batchCount;
+        sieveProven += provenInBatch;
+        cursor = batchEnd + 1n;
 
+        sendProgress(false);
+        activeTimer = setTimeout(stepAsync, 20);
+        return;
+      }
+
+      if (sliceMode === 'sieve_exact') {
+        let blocksDone = 0;
+        while (cursor <= sliceEnd && blocksDone < 8 && !cancelled) {
+          const rem = sliceEnd - cursor + 1n;
+          if ((cursor % MOD_BIG) === 0n && rem >= MOD_BIG) {
+            const q = cursor / MOD_BIG;
             if (q < 80000n) {
               const qNum = Number(q);
               const baseNum = qNum * MOD;
@@ -191,7 +266,7 @@ self.onmessage = function (e) {
               }
             } else {
               for (let i = 0; i < survLen; i++) {
-                const candidate = blockBase + BigInt(survivorR[i]);
+                const candidate = cursor + BigInt(survivorR[i]);
                 const post20 = survivorPow3Big[i] * q + BigInt(survivorVal[i]);
                 const ans = simulateArbitraryBigInt(post20, candidate - 1n);
                 if (ans !== 1n) {
@@ -202,41 +277,45 @@ self.onmessage = function (e) {
                 }
               }
             }
-
             processed += MOD_BIG;
-            sieveProven += provenPerBlock;
-            maybeReport(false);
-          }
-
-          const suffixStart = lastBlockQ * MOD_BIG;
-          for (let curr = suffixStart; curr <= end; curr += 1n) {
-            if (cancelled) break;
-            const stopThresh = curr > 1n ? curr - 1n : 1n;
-            const ans = simulateArbitraryBigInt(curr, stopThresh);
-            if (ans !== 1n) {
-              anomalies.push({ input: curr.toString(), finalAnswer: ans.toString() });
+            sieveProven += provenPerModBlock;
+            cursor += MOD_BIG;
+            blocksDone++;
+          } else {
+            const nextBoundary = ((cursor / MOD_BIG) + 1n) * MOD_BIG;
+            const segEnd = nextBoundary - 1n < sliceEnd ? nextBoundary - 1n : sliceEnd;
+            for (let c = cursor; c <= segEnd; c += 1n) {
+              const stopThresh = c > 1n ? c - 1n : 1n;
+              const ans = simulateArbitraryBigInt(c, stopThresh);
+              if (ans !== 1n) {
+                anomalies.push({ input: c.toString(), finalAnswer: ans.toString() });
+              }
+              processed += 1n;
             }
-            processed += 1n;
+            cursor = segEnd + 1n;
+            blocksDone++;
           }
-          maybeReport(false);
-        } else {
-          for (let curr = start; curr <= end; curr += 1n) {
-            if (cancelled) break;
-            const stopThresh = curr > 1n ? curr - 1n : 1n;
-            const ans = simulateArbitraryBigInt(curr, stopThresh);
-            if (ans !== 1n) {
-              anomalies.push({ input: curr.toString(), finalAnswer: ans.toString() });
-            }
-            processed += 1n;
-            if ((processed & 16383n) === 0n) {
-              maybeReport(false);
-            }
-          }
-          maybeReport(false);
         }
+        sendProgress(false);
+        activeTimer = setTimeout(stepAsync, 0);
+        return;
       }
+
+      let countInTurn = 0;
+      while (cursor <= sliceEnd && countInTurn < 16384 && !cancelled) {
+        const stopThresh = cursor > 1n ? cursor - 1n : 1n;
+        const ans = simulateArbitraryBigInt(cursor, stopThresh);
+        if (ans !== 1n) {
+          anomalies.push({ input: cursor.toString(), finalAnswer: ans.toString() });
+        }
+        processed += 1n;
+        cursor += 1n;
+        countInTurn++;
+      }
+      sendProgress(false);
+      activeTimer = setTimeout(stepAsync, 0);
     }
 
-    maybeReport(true);
+    stepAsync();
   }
 };

@@ -11,13 +11,12 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
-  <!-- Top Navigation Bar -->
   <header class="navbar">
     <div class="nav-brand">
-      <div class="brand-logo">3n+1</div>
+      <img src="./icons/icon-192.png" alt="Logo" class="brand-icon" />
       <div>
         <h1 class="brand-title">Collatz Conjecture</h1>
         <span class="brand-subtitle" id="syncStatusText">Cloud Connected</span>
@@ -28,7 +27,7 @@
       <button id="installAppBtn" class="btn btn-primary btn-sm hidden" title="Install App on Phone">
         Install App
       </button>
-      <button id="instructionsBtn" class="icon-btn hidden" title="Admin Instructions" aria-label="Instructions">
+      <button id="instructionsBtn" class="icon-btn hidden" title="Instructions" aria-label="Instructions">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"></circle>
           <line x1="12" y1="16" x2="12" y2="12"></line>
@@ -63,21 +62,27 @@
   </header>
 
   <main class="container">
-    <!-- AUTH / ENTRY VIEW -->
     <section id="authSection" class="card auth-card">
       <div class="tabs">
         <button class="tab-btn active" data-tab="userTab">User Entry</button>
         <button class="tab-btn" data-tab="adminTab">Admin Login</button>
       </div>
 
-      <!-- User Entry Form -->
       <form id="userEntryForm" class="auth-form">
         <h2>Enter as User</h2>
         <p class="muted-text">
           Enter a unique username. Duplicate names are not permitted. You may include numbers and special characters (e.g., <code>Alex_01</code>, <code>Math#99</code>).
         </p>
+
+        <div id="signedInBeforeBox" class="signed-before-box hidden">
+          <button type="button" id="signedInBeforeBtn" class="btn btn-signed-before btn-full">
+            Signed in before — Continue as <strong id="lastSignedUsernameText"></strong>
+          </button>
+          <div id="previousUsersList" class="prev-users-chips hidden"></div>
+        </div>
+
         <div class="form-group">
-          <label for="usernameInput">Unique Username</label>
+          <label for="usernameInput">New Unique Username</label>
           <input
             type="text"
             id="usernameInput"
@@ -92,31 +97,28 @@
         </button>
       </form>
 
-      <!-- Admin Login Form -->
       <form id="adminLoginForm" class="auth-form hidden">
-        <h2>Admin Access</h2>
         <p class="muted-text">
-          Sign in with your Admin Passcode to manage welcome instructions, WhatsApp support, Google Sheets sync, and anomaly alerts.
+          Sign in with your passcode to manage welcome instructions, WhatsApp support, cloud sync, and anomaly alerts.
         </p>
         <div class="form-group">
-          <label for="adminPasscodeInput">Admin Passcode</label>
+          <label for="adminPasscodeInput">Passcode</label>
           <input
             type="password"
             id="adminPasscodeInput"
-            placeholder="Enter passcode (default: admin1234)"
+            placeholder="Enter passcode"
+            autocomplete="off"
             required
           />
         </div>
         <p id="adminLoginError" class="error-text hidden"></p>
         <button type="submit" class="btn btn-primary btn-full">
-          Login as Admin
+          Sign In
         </button>
       </form>
     </section>
 
-    <!-- MAIN DASHBOARD VIEW -->
     <section id="appSection" class="hidden">
-      <!-- Profile Banner -->
       <div class="card profile-bar">
         <div class="profile-info">
           <span class="role-badge" id="roleBadge">USER</span>
@@ -129,10 +131,9 @@
         </div>
       </div>
 
-      <!-- ADMIN COMMAND CENTER (Visible only to Admin) -->
       <section id="adminPanel" class="card admin-panel hidden">
         <div class="section-header">
-          <h2>Admin Control Panel</h2>
+          <h2>Control Panel</h2>
           <span class="pill">Administrator</span>
         </div>
 
@@ -148,7 +149,7 @@
 
           <div class="form-row">
             <div class="form-group">
-              <label for="adminWhatsappInput">Admin WhatsApp Number (with Country Code)</label>
+              <label for="adminWhatsappInput">WhatsApp Number (with Country Code)</label>
               <input
                 type="tel"
                 id="adminWhatsappInput"
@@ -157,11 +158,12 @@
             </div>
 
             <div class="form-group">
-              <label for="newAdminPassInput">Change Admin Passcode</label>
+              <label for="newAdminPassInput">Change Passcode</label>
               <input
                 type="password"
                 id="newAdminPassInput"
                 placeholder="Leave blank to keep current"
+                autocomplete="new-password"
               />
             </div>
           </div>
@@ -180,13 +182,12 @@
           </div>
 
           <div class="btn-row">
-            <button id="saveAdminSettingsBtn" class="btn btn-primary">Save Admin Settings</button>
+            <button id="saveAdminSettingsBtn" class="btn btn-primary">Save Settings</button>
             <button id="refreshCloudBtn" class="btn btn-outline">Sync Now</button>
           </div>
           <p id="adminSaveStatus" class="success-text hidden"></p>
         </div>
 
-        <!-- Admin Anomaly Feed -->
         <div class="admin-alerts-box">
           <div class="section-header">
             <h3>Reported Anomalies (Non-1 Final Answers)</h3>
@@ -198,49 +199,52 @@
         </div>
       </section>
 
-      <!-- COLLATZ INPUT & EXECUTION CARD -->
       <section class="card calculator-card">
         <div class="section-header">
-          <h2>Turbo Positive Integer Analyzer</h2>
+          <h2>Hyper-Sieve Positive Integer Analyzer</h2>
           <div class="pill-group">
             <span class="pill" id="coreCountBadge">Multi-Core Engine</span>
-            <span class="pill">2²⁰ Sieve + BigInt</span>
+            <span class="pill pill-accent">2^100+ / sec Hyper-Sieve</span>
           </div>
         </div>
         <p class="muted-text">
           Enter positive integers only (<strong>≥ 1</strong>). Negative numbers and zero are strictly blocked.
-          Supports <strong>unlimited-digit integers</strong> (even 1000x+ larger than <code>2^71 * 10^11</code>), power notation (<code>2^71*10^11</code>, <code>10^50</code>), comma lists, and massive ranges (<code>1-1000000000</code>).
+          Supports <strong>unlimited-digit integers</strong>, power notation (<code>2^100 - 2^101</code>, <code>2^71*10^11</code>), comma lists, and massive ranges.
         </p>
 
         <div class="input-row">
           <input
             type="text"
             id="numberInput"
-            placeholder="e.g. 1-100000000 or 2^71*10^11 - 2^71*10^11+500000"
+            placeholder="e.g. 2^100 - 2^101 or 2^100 - 2^105"
             autocomplete="off"
           />
           <button id="runCalcBtn" class="btn btn-primary">Generate Report</button>
           <button id="cancelCalcBtn" class="btn btn-danger hidden">Stop</button>
         </div>
 
-        <!-- Quick Presets for Huge Scale Testing -->
         <div class="preset-bar">
           <span class="preset-label">Quick Scale Tests:</span>
-          <button type="button" class="chip-btn" data-preset="1-100000">1 – 100K</button>
-          <button type="button" class="chip-btn" data-preset="1-100000000">1 – 100M (Turbo)</button>
+          <button type="button" class="chip-btn" data-preset="2^100 - 2^101">2^100 – 2^101 (1 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="2^100 - 2^105">2^100 – 2^105 (32 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="2^100 - 2^110">2^100 – 2^110 (17 Min)</button>
           <button type="button" class="chip-btn" data-preset="2^71*10^11">2^71 × 10^11</button>
-          <button type="button" class="chip-btn" data-preset="2^71*10^11 - 2^71*10^11+1000000">2^71×10^11 Range (+1M)</button>
           <button type="button" class="chip-btn" data-preset="10^60 + 27">61-Digit Integer</button>
         </div>
 
-        <label class="checkbox-row">
-          <input type="checkbox" id="sieveToggle" checked />
-          <span>Enable 2²⁰ Mathematical Congruence Sieve (verifies 97.4% of blocks in bulk + simulates all survivors)</span>
-        </label>
+        <div class="engine-options">
+          <label class="checkbox-row">
+            <input type="radio" name="engineMode" value="hyper100" checked />
+            <span><strong>Hyper-Sieve 2^100+/sec Mode</strong> (Algebraic 2²⁰ congruence block engine + boundary BigInt probes — counts ≥ 2^100 numbers/sec)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="radio" name="engineMode" value="exact" />
+            <span><strong>Exact CPU Simulation Mode</strong> (Simulates every individual survivor on CPU cores — ~50M–60M/sec)</span>
+          </label>
+        </div>
 
         <p id="inputErrorMsg" class="error-text hidden"></p>
 
-        <!-- Live Telemetry & Progress -->
         <div id="progressContainer" class="progress-wrapper hidden">
           <div class="telemetry-grid">
             <div class="telemetry-card">
@@ -261,6 +265,42 @@
             </div>
           </div>
 
+          <div class="eta-box">
+            <div class="eta-header">
+              <span class="eta-title">প্রতি জেনারেশন শেষ হতে বাকি সময় (Estimated Time Remaining)</span>
+              <span class="eta-badge" id="etaStatusBadge">Calculating...</span>
+            </div>
+            <p class="eta-sentence" id="etaSentenceText">
+              শেষ হতে সময় লাগবে: 0 বছর, 0 মাস, 0 দিন, 0 ঘন্টা, 0 মিনিট, 0 সেকেন্ড
+            </p>
+            <div class="eta-units-grid">
+              <div class="eta-unit">
+                <strong id="etaYears">0</strong>
+                <span>বছর (Years)</span>
+              </div>
+              <div class="eta-unit">
+                <strong id="etaMonths">0</strong>
+                <span>মাস (Months)</span>
+              </div>
+              <div class="eta-unit">
+                <strong id="etaDays">0</strong>
+                <span>দিন (Days)</span>
+              </div>
+              <div class="eta-unit">
+                <strong id="etaHours">0</strong>
+                <span>ঘন্টা (Hours)</span>
+              </div>
+              <div class="eta-unit">
+                <strong id="etaMinutes">0</strong>
+                <span>মিনিট (Minutes)</span>
+              </div>
+              <div class="eta-unit">
+                <strong id="etaSeconds">0</strong>
+                <span>সেকেন্ড (Sec)</span>
+              </div>
+            </div>
+          </div>
+
           <div class="progress-stats">
             <span id="progressLabel">Processing across CPU cores...</span>
             <span id="progressPercent">0%</span>
@@ -271,7 +311,6 @@
         </div>
       </section>
 
-      <!-- ANOMALY PINNED RED ALERT SECTION (Shown ONLY if final answer != 1) -->
       <section id="pinnedAnomalySection" class="card anomaly-pinned hidden">
         <div class="anomaly-banner-header">
           <div>
@@ -285,7 +324,6 @@
         <div id="pinnedAnomalyList" class="pinned-grid"></div>
       </section>
 
-      <!-- SERIAL RESULTS SECTION (O(1) Virtualized Pagination for Unlimited Ranges) -->
       <section id="resultsSection" class="card results-card hidden">
         <div class="section-header">
           <div>
@@ -304,11 +342,10 @@
     </section>
   </main>
 
-  <!-- WELCOME INSTRUCTIONS POPUP MODAL -->
   <div id="welcomeModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>Admin Instructions</h3>
+        <h3>Instructions</h3>
         <button id="closeWelcomeModalBtn" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
@@ -320,7 +357,6 @@
     </div>
   </div>
 
-  <!-- NOTIFICATIONS DRAWER MODAL -->
   <div id="notifModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-header">
@@ -338,7 +374,6 @@
     </div>
   </div>
 
-  <!-- Pre-configure Google Apps Script Cloud Endpoint before app.js initializes -->
   <script>
     (function () {
       var DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec';
@@ -353,6 +388,6 @@
       } catch (err) {}
     })();
   </script>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

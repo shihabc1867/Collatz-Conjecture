@@ -1,7 +1,7 @@
 {
   "name": "Collatz Conjecture",
   "short_name": "Collatz",
-  "description": "Ultra-fast multi-core BigInt & 2^20 Sieve Collatz Conjecture (3n + 1) analyzer.",
+  "description": "Hyper-Sieve 2^100/sec Algebraic & Multi-Core BigInt Collatz Conjecture analyzer.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

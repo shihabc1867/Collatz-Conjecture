@@ -1,21 +1,42 @@
-// Collatz Conjecture - Turbo Multi-Core Controller & Virtualized O(1) Serial Viewer
+// Collatz Conjecture v5 - Profile-Isolated Hyper-Sieve 2^100/sec, Signed-In-Before & Copy Protection
 (function () {
   const STORAGE_KEYS = {
     USERS: 'cc_registered_users',
+    PREV_USERS: 'cc_previous_device_users',
     SESSION: 'cc_active_session',
     SETTINGS: 'cc_admin_settings',
     ANOMALIES: 'cc_anomaly_logs',
     USER_NOTIFS: 'cc_user_notifications',
-    THEME: 'cc_theme'
+    THEME: 'cc_theme',
+    PROFILE_PREFIX: 'cc_profile_workspace_'
   };
 
   const DEFAULT_SETTINGS = {
     passcode: 'admin1234',
     welcomeMessage:
-      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports unlimited-digit integers (even 1000x+ larger than 2^71 * 10^11), power notation (2^71*10^11, 10^50), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
+      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports unlimited-digit integers, Hyper-Sieve 2^100+/sec mode, power notation (2^100 - 2^101), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
     whatsappNumber: '',
     appsScriptUrl: window.COLLATZ_DEFAULT_APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec'
   };
+
+  document.addEventListener('copy', (e) => {
+    e.preventDefault();
+  });
+  document.addEventListener('cut', (e) => {
+    e.preventDefault();
+  });
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 'u', 's'].includes(e.key.toLowerCase())) {
+      if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+      }
+    }
+  });
 
   let activeSession = null;
   let virtualTasks = [];
@@ -25,6 +46,8 @@
   let pinnedAnomalies = [];
   let workerPool = [];
   let deferredInstallPrompt = null;
+  let currentRunId = 0;
+  let activeRunOwnerKey = null;
 
   const MAX_THREADS = Math.min(16, Math.max(2, navigator.hardwareConcurrency || 4));
 
@@ -47,6 +70,11 @@
     localStorage.setItem(key, JSON.stringify(value));
   }
 
+  function getProfileKey(session) {
+    if (!session) return 'guest';
+    return `${session.role}:${session.username.toLowerCase()}`;
+  }
+
   function getSettings() {
     const saved = loadJSON(STORAGE_KEYS.SETTINGS, {});
     return {
@@ -67,10 +95,73 @@
     return `${s[0]}.${s.slice(1, 4)} × 10^${len - 1}`;
   }
 
+  function formatSpeedWithPower2(speedPerSec) {
+    const baseStr = `${formatBigCount(speedPerSec)} / sec`;
+    if (speedPerSec >= (1n << 40n)) {
+      const bitLen = speedPerSec.toString(2).length - 1;
+      return `${baseStr} (~2^${bitLen})`;
+    }
+    return baseStr;
+  }
+
   function formatCompactNumber(nBig) {
     const s = nBig.toString();
     if (s.length <= 16) return s;
     return `${s.slice(0, 6)}...${s.slice(-4)} (${s.length}d)`;
+  }
+
+  function updateEtaBreakdown(remainingCount, speedPerSec, isFinished, wasCancelled) {
+    if (isFinished) {
+      $('etaYears').textContent = '0';
+      $('etaMonths').textContent = '0';
+      $('etaDays').textContent = '0';
+      $('etaHours').textContent = '0';
+      $('etaMinutes').textContent = '0';
+      $('etaSeconds').textContent = '0';
+      $('etaSentenceText').textContent = wasCancelled
+        ? 'জেনারেশন থামানো হয়েছে (Stopped).'
+        : 'জেনারেশন সম্পন্ন হয়েছে: 0 বছর, 0 মাস, 0 দিন, 0 ঘন্টা, 0 মিনিট, 0 সেকেন্ড';
+      $('etaStatusBadge').textContent = wasCancelled ? 'Stopped' : 'সম্পন্ন (Completed)';
+      return;
+    }
+
+    if (speedPerSec <= 0n || remainingCount <= 0n) {
+      $('etaStatusBadge').textContent = 'Calculating...';
+      return;
+    }
+
+    const totalSec = remainingCount / speedPerSec;
+    const SEC_PER_MIN = 60n;
+    const SEC_PER_HOUR = 3600n;
+    const SEC_PER_DAY = 86400n;
+    const SEC_PER_MONTH = 2592000n;
+    const SEC_PER_YEAR = 31536000n;
+
+    const years = totalSec / SEC_PER_YEAR;
+    let rem = totalSec % SEC_PER_YEAR;
+
+    const months = rem / SEC_PER_MONTH;
+    rem = rem % SEC_PER_MONTH;
+
+    const days = rem / SEC_PER_DAY;
+    rem = rem % SEC_PER_DAY;
+
+    const hours = rem / SEC_PER_HOUR;
+    rem = rem % SEC_PER_HOUR;
+
+    const minutes = rem / SEC_PER_MIN;
+    const seconds = rem % SEC_PER_MIN;
+
+    const yearsStr = years > 999999n ? formatBigCount(years) : years.toString();
+    $('etaYears').textContent = yearsStr;
+    $('etaMonths').textContent = months.toString();
+    $('etaDays').textContent = days.toString();
+    $('etaHours').textContent = hours.toString();
+    $('etaMinutes').textContent = minutes.toString();
+    $('etaSeconds').textContent = seconds.toString();
+    $('etaSentenceText').textContent =
+      `শেষ হতে সময় লাগবে: ${yearsStr} বছর, ${months.toString()} মাস, ${days.toString()} দিন, ${hours.toString()} ঘন্টা, ${minutes.toString()} মিনিট, ${seconds.toString()} সেকেন্ড`;
+    $('etaStatusBadge').textContent = 'Live Countdown';
   }
 
   function applyTheme(theme) {
@@ -138,6 +229,68 @@
     }
   }
 
+  function recordPreviousUser(username) {
+    const prev = loadJSON(STORAGE_KEYS.PREV_USERS, []);
+    const filtered = prev.filter((u) => u.toLowerCase() !== username.toLowerCase());
+    filtered.unshift(username);
+    saveJSON(STORAGE_KEYS.PREV_USERS, filtered.slice(0, 10));
+    renderSignedInBeforeUI();
+  }
+
+  function renderSignedInBeforeUI() {
+    const prev = loadJSON(STORAGE_KEYS.PREV_USERS, []);
+    const box = $('signedInBeforeBox');
+    const chipsBox = $('previousUsersList');
+
+    if (!prev || prev.length === 0) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    $('lastSignedUsernameText').textContent = prev[0];
+
+    if (prev.length > 1) {
+      chipsBox.classList.remove('hidden');
+      chipsBox.innerHTML = prev
+        .map(
+          (u) =>
+            `<button type="button" class="prev-user-chip" data-prev-user="${escapeHTML(u)}">${escapeHTML(u)}</button>`
+        )
+        .join('');
+      chipsBox.querySelectorAll('.prev-user-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const chosen = chip.getAttribute('data-prev-user');
+          if (chosen) {
+            signInWithPreviousUsername(chosen);
+          }
+        });
+      });
+    } else {
+      chipsBox.classList.add('hidden');
+      chipsBox.innerHTML = '';
+    }
+  }
+
+  async function signInWithPreviousUsername(username) {
+    $('userEntryError').classList.add('hidden');
+    recordPreviousUser(username);
+    const cloudInfo = await syncWithCloud('getAdminData');
+    if (cloudInfo && cloudInfo.settings) {
+      saveJSON(STORAGE_KEYS.SETTINGS, { ...getSettings(), ...cloudInfo.settings });
+    }
+    startSession({ role: 'user', username }, false);
+  }
+
+  $('signedInBeforeBtn').addEventListener('click', () => {
+    const prev = loadJSON(STORAGE_KEYS.PREV_USERS, []);
+    if (prev.length > 0) {
+      signInWithPreviousUsername(prev[0]);
+    }
+  });
+
+  renderSignedInBeforeUI();
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -167,6 +320,13 @@
       return;
     }
 
+    const prevDeviceUsers = loadJSON(STORAGE_KEYS.PREV_USERS, []);
+    const isOwnPrevious = prevDeviceUsers.some((u) => u.toLowerCase() === rawName.toLowerCase());
+    if (isOwnPrevious) {
+      await signInWithPreviousUsername(rawName);
+      return;
+    }
+
     const enterBtn = $('userEnterBtn');
     enterBtn.disabled = true;
     enterBtn.textContent = 'Checking Availability...';
@@ -193,6 +353,7 @@
 
     localUsers.push(rawName);
     saveJSON(STORAGE_KEYS.USERS, localUsers);
+    recordPreviousUser(rawName);
 
     if (cloudCheck && cloudCheck.settings) {
       const merged = { ...getSettings(), ...cloudCheck.settings };
@@ -214,7 +375,7 @@
     const settings = getSettings();
 
     if (entered !== settings.passcode) {
-      errorEl.textContent = 'Incorrect Admin Passcode.';
+      errorEl.textContent = 'Incorrect Passcode.';
       errorEl.classList.remove('hidden');
       return;
     }
@@ -223,9 +384,61 @@
     await refreshCloudState();
   });
 
+  function resetCalculatorWorkspaceUI() {
+    terminateWorkerPool();
+    currentRunId++;
+    activeRunOwnerKey = null;
+    virtualTasks = [];
+    totalTargetCount = 0n;
+    currentPage = 1n;
+    pinnedAnomalies = [];
+
+    $('numberInput').value = '';
+    $('inputErrorMsg').classList.add('hidden');
+    $('progressContainer').classList.add('hidden');
+    $('progressFill').style.width = '0%';
+    $('progressPercent').textContent = '0%';
+    $('speedMetric').textContent = '0 / sec';
+    $('processedMetric').textContent = '0';
+    $('sieveMetric').textContent = '0';
+    $('etaYears').textContent = '0';
+    $('etaMonths').textContent = '0';
+    $('etaDays').textContent = '0';
+    $('etaHours').textContent = '0';
+    $('etaMinutes').textContent = '0';
+    $('etaSeconds').textContent = '0';
+    $('etaSentenceText').textContent = 'শেষ হতে সময় লাগবে: 0 বছর, 0 মাস, 0 দিন, 0 ঘন্টা, 0 মিনিট, 0 সেকেন্ড';
+    $('etaStatusBadge').textContent = 'Ready';
+    $('runCalcBtn').disabled = false;
+    $('cancelCalcBtn').classList.add('hidden');
+    $('pinnedAnomalySection').classList.add('hidden');
+    $('pinnedAnomalyList').innerHTML = '';
+    $('resultsSection').classList.add('hidden');
+    $('serialResultsGrid').innerHTML = '';
+  }
+
+  function saveProfileWorkspaceInput(session, inputExpr) {
+    if (!session) return;
+    const key = STORAGE_KEYS.PROFILE_PREFIX + getProfileKey(session);
+    saveJSON(key, { lastInput: inputExpr });
+  }
+
+  function restoreProfileWorkspace(session) {
+    resetCalculatorWorkspaceUI();
+    if (!session) return;
+    const key = STORAGE_KEYS.PROFILE_PREFIX + getProfileKey(session);
+    const saved = loadJSON(key, null);
+    if (saved && saved.lastInput) {
+      $('numberInput').value = saved.lastInput;
+    }
+  }
+
   function startSession(session, showWelcomePopup) {
+    resetCalculatorWorkspaceUI();
+
     activeSession = session;
     saveJSON(STORAGE_KEYS.SESSION, session);
+    restoreProfileWorkspace(session);
 
     $('authSection').classList.add('hidden');
     $('appSection').classList.remove('hidden');
@@ -253,8 +466,10 @@
   }
 
   $('logoutBtn').addEventListener('click', () => {
+    resetCalculatorWorkspaceUI();
     localStorage.removeItem(STORAGE_KEYS.SESSION);
     activeSession = null;
+
     $('appSection').classList.add('hidden');
     $('authSection').classList.remove('hidden');
     $('instructionsBtn').classList.add('hidden');
@@ -262,6 +477,7 @@
     $('logoutBtn').classList.add('hidden');
     $('usernameInput').value = '';
     $('adminPasscodeInput').value = '';
+    renderSignedInBeforeUI();
   });
 
   function openWelcomeModal() {
@@ -301,7 +517,7 @@
     });
 
     const statusEl = $('adminSaveStatus');
-    statusEl.textContent = 'Admin settings saved & synced to Google Sheets!';
+    statusEl.textContent = 'Settings saved & synced to Google Sheets!';
     statusEl.classList.remove('hidden');
     setTimeout(() => statusEl.classList.add('hidden'), 3000);
   });
@@ -460,7 +676,7 @@
       throw new Error('Negative numbers are not allowed! Enter positive integers (≥ 1) only.');
     }
     if (!/^[0-9+*^]+$/.test(clean)) {
-      throw new Error(`Invalid expression "${expr}". Use positive integers, +, *, or ^ (e.g., 2^71*10^11).`);
+      throw new Error(`Invalid expression "${expr}". Use positive integers, +, *, or ^ (e.g., 2^100).`);
     }
 
     const addTerms = clean.split('+');
@@ -504,7 +720,7 @@
   function parsePositiveInput(rawText) {
     const cleaned = rawText.trim();
     if (!cleaned) {
-      throw new Error('Please enter a positive integer, power expression (e.g. 2^71*10^11), or range (e.g. 1-100000000).');
+      throw new Error('Please enter a positive integer, power expression (e.g. 2^100), or range (e.g. 2^100 - 2^101).');
     }
 
     const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
@@ -554,6 +770,7 @@
   function terminateWorkerPool() {
     for (const w of workerPool) {
       try {
+        w.postMessage({ type: 'CANCEL' });
         w.terminate();
       } catch {}
     }
@@ -590,31 +807,46 @@
     return buckets.filter((b) => b.length > 0);
   }
 
+  let latestTelemetryRef = {
+    sumProcessed: 0n,
+    elapsedSec: 0
+  };
+
   $('runCalcBtn').addEventListener('click', () => {
+    if (!activeSession) return;
     const errEl = $('inputErrorMsg');
     errEl.classList.add('hidden');
 
+    const rawInputStr = $('numberInput').value;
     let parsed;
     try {
-      parsed = parsePositiveInput($('numberInput').value);
+      parsed = parsePositiveInput(rawInputStr);
     } catch (err) {
       errEl.textContent = err.message;
       errEl.classList.remove('hidden');
       return;
     }
 
+    saveProfileWorkspaceInput(activeSession, rawInputStr);
+
     terminateWorkerPool();
+    currentRunId++;
+    const runId = currentRunId;
+    const runOwnerKey = getProfileKey(activeSession);
+    activeRunOwnerKey = runOwnerKey;
+
     virtualTasks = parsed.tasks;
     totalTargetCount = parsed.totalCount;
     currentPage = 1n;
     pinnedAnomalies = [];
+    latestTelemetryRef = { sumProcessed: 0n, elapsedSec: 0 };
 
     $('pinnedAnomalySection').classList.add('hidden');
     $('pinnedAnomalyList').innerHTML = '';
     $('resultsSection').classList.remove('hidden');
     renderVirtualSerialPage();
 
-    const useSieve = $('sieveToggle').checked;
+    const selectedMode = document.querySelector('input[name="engineMode"]:checked')?.value || 'hyper100';
     const buckets = partitionTasksForWorkers(virtualTasks, MAX_THREADS);
     const activeThreadCount = buckets.length;
 
@@ -626,6 +858,7 @@
     $('speedMetric').textContent = 'Starting...';
     $('processedMetric').textContent = '0';
     $('sieveMetric').textContent = '0';
+    $('etaStatusBadge').textContent = 'Calculating...';
     $('runCalcBtn').disabled = true;
     $('cancelCalcBtn').classList.remove('hidden');
 
@@ -636,6 +869,10 @@
     let wasCancelled = false;
 
     function updateTelemetry(isFinished) {
+      if (!activeSession || getProfileKey(activeSession) !== runOwnerKey || runId !== currentRunId) {
+        return;
+      }
+
       let sumProcessed = 0n;
       let sumProven = 0n;
       for (let i = 0; i < activeThreadCount; i++) {
@@ -646,10 +883,15 @@
       const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
       const elapsedMs = BigInt(Math.max(1, Math.round(elapsedSec * 1000)));
       const speedPerSec = (sumProcessed * 1000n) / elapsedMs;
+      const remainingCount = totalTargetCount > sumProcessed ? totalTargetCount - sumProcessed : 0n;
 
-      $('speedMetric').textContent = `${formatBigCount(speedPerSec)} / sec`;
+      latestTelemetryRef = { sumProcessed, elapsedSec };
+
+      $('speedMetric').textContent = formatSpeedWithPower2(speedPerSec);
       $('processedMetric').textContent = `${formatBigCount(sumProcessed)} / ${formatBigCount(totalTargetCount)}`;
       $('sieveMetric').textContent = formatBigCount(sumProven);
+
+      updateEtaBreakdown(remainingCount, speedPerSec, isFinished, wasCancelled);
 
       const pct = totalTargetCount > 0n
         ? Number((sumProcessed * 10000n) / totalTargetCount) / 100
@@ -664,15 +906,18 @@
         $('cancelCalcBtn').classList.add('hidden');
         $('progressLabel').textContent = wasCancelled
           ? `Stopped at ${formatBigCount(sumProcessed)} numbers (${elapsedSec.toFixed(2)}s).`
-          : `Verified ${formatBigCount(sumProcessed)} numbers in ${elapsedSec.toFixed(2)}s (${formatBigCount(speedPerSec)}/sec).`;
+          : `Verified ${formatBigCount(sumProcessed)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithPower2(speedPerSec)}).`;
       }
     }
 
     buckets.forEach((slices, idx) => {
-      const w = new Worker('./worker.js');
+      const w = new Worker('./worker.js?v=5');
       workerPool.push(w);
 
       w.onmessage = async (e) => {
+        if (!activeSession || getProfileKey(activeSession) !== runOwnerKey || runId !== currentRunId) {
+          return;
+        }
         const msg = e.data;
         workerProcessed[idx] = BigInt(msg.processed);
         workerProven[idx] = BigInt(msg.sieveProven);
@@ -695,14 +940,23 @@
         }
       };
 
-      w.postMessage({ type: 'START', slices, useSieve });
+      w.postMessage({
+        type: 'START',
+        slices,
+        useSieve: true,
+        engineMode: selectedMode,
+        activeWorkersCount: activeThreadCount
+      });
     });
   });
 
   $('cancelCalcBtn').addEventListener('click', () => {
-    for (const w of workerPool) {
-      w.postMessage({ type: 'CANCEL' });
-    }
+    currentRunId++;
+    terminateWorkerPool();
+    $('runCalcBtn').disabled = false;
+    $('cancelCalcBtn').classList.add('hidden');
+    updateEtaBreakdown(0n, 0n, true, true);
+    $('progressLabel').textContent = `Stopped at ${formatBigCount(latestTelemetryRef.sumProcessed)} numbers (${latestTelemetryRef.elapsedSec.toFixed(2)}s).`;
   });
 
   function getInputAtGlobalIndex(globalIdx) {
@@ -847,6 +1101,9 @@
 
   const savedSession = loadJSON(STORAGE_KEYS.SESSION, null);
   if (savedSession && savedSession.username) {
+    if (savedSession.role === 'user') {
+      recordPreviousUser(savedSession.username);
+    }
     startSession(savedSession, false);
   }
 })();

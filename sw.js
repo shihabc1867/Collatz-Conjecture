@@ -1,10 +1,10 @@
-const CACHE_NAME = 'collatz-conjecture-v3-turbo-cloud';
+const CACHE_NAME = 'collatz-conjecture-v5-isolated';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './worker.js',
+  './styles.css?v=5',
+  './app.js?v=5',
+  './worker.js?v=5',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png'

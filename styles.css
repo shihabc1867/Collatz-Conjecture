@@ -34,6 +34,19 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
 body {
@@ -68,14 +81,12 @@ body {
   gap: 0.75rem;
 }
 
-.brand-logo {
-  background: var(--primary);
-  color: #fff;
-  font-weight: 800;
-  font-size: 0.85rem;
-  padding: 0.45rem 0.6rem;
+.brand-icon {
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
-  letter-spacing: 0.5px;
+  object-fit: cover;
+  border: 1px solid var(--border);
 }
 
 .brand-title {
@@ -153,6 +164,57 @@ body {
   color: var(--text-muted);
   font-size: 0.9rem;
   margin-bottom: 1rem;
+}
+
+.signed-before-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.btn-signed-before {
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid var(--primary);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 9px;
+  white-space: normal;
+  text-align: center;
+}
+
+.btn-signed-before:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
+.prev-users-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-top: 0.2rem;
+}
+
+.prev-user-chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.prev-user-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .form-group {
@@ -341,6 +403,12 @@ code {
   color: var(--text-muted);
 }
 
+.pill-accent {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .input-row {
   display: flex;
   gap: 0.65rem;
@@ -383,20 +451,29 @@ code {
   color: var(--primary);
 }
 
+.engine-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
 .checkbox-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.55rem;
-  margin-top: 0.85rem;
   font-size: 0.84rem;
   color: var(--text-muted);
   cursor: pointer;
 }
 
-.checkbox-row input[type="checkbox"] {
+.checkbox-row input[type="checkbox"],
+.checkbox-row input[type="radio"] {
   width: 16px;
   height: 16px;
+  margin-top: 3px;
   accent-color: var(--primary);
+  flex-shrink: 0;
 }
 
 .error-text {
@@ -450,9 +527,83 @@ code {
 }
 
 .telemetry-value {
-  font-size: 1rem;
+  font-size: 0.98rem;
   color: var(--primary);
   font-weight: 800;
+}
+
+.eta-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.eta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.eta-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.eta-sentence {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--success);
+  margin-bottom: 0.65rem;
+}
+
+.eta-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--success);
+}
+
+.eta-units-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .eta-units-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.eta-unit {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.5rem 0.4rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.eta-unit strong {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--success);
+  word-break: break-all;
+}
+
+.eta-unit span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .progress-stats {
