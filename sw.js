@@ -1,10 +1,10 @@
-const CACHE_NAME = 'collatz-conjecture-v8-1m';
+const CACHE_NAME = 'collatz-conjecture-v9-googol';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=8',
-  './app.js?v=8',
-  './worker.js?v=8',
+  './styles.css?v=9',
+  './app.js?v=9',
+  './worker.js?v=9',
   './manifest.json'
 ];
 
