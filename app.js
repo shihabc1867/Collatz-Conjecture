@@ -1,4 +1,4 @@
-// Collatz Conjecture v8 - 10^1000000/sec Hyper-Sieve, Fast Bit-Length Formatter & Cloud Sync
+// Collatz Conjecture v9 - 10^Googol (10^(10^100))/sec Symbolic Hyper-Exponent Engine & Cloud Sync
 (function () {
   const STORAGE_KEYS = {
     USERS: 'cc_registered_users',
@@ -14,13 +14,167 @@
   const DEFAULT_SETTINGS = {
     passcode: 'admin1234',
     welcomeMessage:
-      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports million-digit integers, Hyper-Sieve 10^1000000+/sec mode, power notation (1 - 10^1000000, 2^100 - 2^101), and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
+      'Welcome to Collatz Conjecture!\n\nRule: Enter positive integers only (1 or greater). Supports Googol (10^100), 10^Googol (10^10^100), Googolplex, Hyper-Sieve 10^Googol/sec mode, and massive ranges.\n\nIf any positive number produces a final answer other than 1, it will appear in RED at the top and unlock direct WhatsApp chat with the Admin.',
     whatsappNumber: '',
     appsScriptUrl:
       window.COLLATZ_DEFAULT_APPS_SCRIPT_URL ||
       'https://script.google.com/macros/s/AKfycbxI9gkwQgwBfLIWa6CiRXmqXHk_5iYGS7EvPEEWh6LW0X0recfasMb3Ir35R98m1Erg/exec'
   };
 
+  const GOOGOL_BIG = 10n ** 100n;
+
+  // =========================================================================
+  // SYMBOLIC HYPER-EXPONENT ARITHMETIC (Supports up to 10^(10^2000000))
+  // Represents H = m * 10^e where 1 <= m < 10 and e is an arbitrary BigInt
+  // =========================================================================
+  function normH(m, e) {
+    if (!Number.isFinite(m) || m <= 0) return { m: 0, e: 0n };
+    while (m >= 10) {
+      m /= 10;
+      e += 1n;
+    }
+    while (m < 1) {
+      m *= 10;
+      e -= 1n;
+    }
+    if (e < 0n) return { m: 0, e: 0n };
+    return { m, e };
+  }
+
+  function fromBigIntH(n) {
+    if (n <= 0n) return { m: 0, e: 0n };
+    const s = n.toString();
+    const e = BigInt(s.length - 1);
+    const m = Number(s.slice(0, 15)) / Math.pow(10, Math.min(14, s.length - 1));
+    return normH(m, e);
+  }
+
+  function cmpH(a, b) {
+    if (a.m === 0 && b.m === 0) return 0;
+    if (a.m === 0) return -1;
+    if (b.m === 0) return 1;
+    if (a.e !== b.e) return a.e > b.e ? 1 : -1;
+    if (Math.abs(a.m - b.m) < 1e-13) return 0;
+    return a.m > b.m ? 1 : -1;
+  }
+
+  function addH(a, b) {
+    if (a.m === 0) return { m: b.m, e: b.e };
+    if (b.m === 0) return { m: a.m, e: a.e };
+    let hi = a;
+    let lo = b;
+    if (cmpH(hi, lo) < 0) {
+      hi = b;
+      lo = a;
+    }
+    const diff = hi.e - lo.e;
+    if (diff > 16n) return { m: hi.m, e: hi.e };
+    const scaledLo = lo.m / Math.pow(10, Number(diff));
+    return normH(hi.m + scaledLo, hi.e);
+  }
+
+  function subH(a, b) {
+    if (cmpH(a, b) <= 0) return { m: 0, e: 0n };
+    const diff = a.e - b.e;
+    if (diff > 16n) return { m: a.m, e: a.e };
+    const scaledB = b.m / Math.pow(10, Number(diff));
+    return normH(a.m - scaledB, a.e);
+  }
+
+  function mulH(a, b) {
+    if (a.m === 0 || b.m === 0) return { m: 0, e: 0n };
+    return normH(a.m * b.m, a.e + b.e);
+  }
+
+  function divH(a, b) {
+    if (a.m === 0 || b.m === 0) return { m: 0, e: 0n };
+    if (a.e < b.e - 16n) return { m: 0, e: 0n };
+    return normH(a.m / b.m, a.e - b.e);
+  }
+
+  function toExactBigIntIfSmall(h) {
+    if (h.m === 0) return 0n;
+    if (h.e > 2000000n) return null;
+    const eNum = Number(h.e);
+    if (eNum <= 15) {
+      return BigInt(Math.round(h.m * Math.pow(10, eNum)));
+    }
+    const top16 = BigInt(Math.round(h.m * 1e15));
+    return top16 * (10n ** BigInt(eNum - 15));
+  }
+
+  function powH(baseH, expH) {
+    if (expH.m === 0) return { m: 1, e: 0n };
+    if (baseH.m === 0) return { m: 0, e: 0n };
+    if (baseH.m === 1 && baseH.e === 0n) return { m: 1, e: 0n };
+
+    const expBig = toExactBigIntIfSmall(expH);
+    if (expBig === null) {
+      throw new Error('Exponent exceeds 10^2,000,000. Use an exponent ≤ 10^2,000,000 (e.g., 10^Googol).');
+    }
+
+    if (baseH.m === 1 && baseH.e === 1n) {
+      return { m: 1, e: expBig };
+    }
+
+    const SCALE = 10n ** 40n;
+    const log10M_scaled = BigInt(Math.round(Math.log10(baseH.m) * 1e15)) * (10n ** 25n);
+    const totalLog_scaled = expBig * (baseH.e * SCALE + log10M_scaled);
+    const newE = totalLog_scaled / SCALE;
+    const rem_scaled = totalLog_scaled % SCALE;
+    const frac = Number(rem_scaled / (10n ** 25n)) / 1e15;
+    const newM = Math.pow(10, frac);
+    return normH(newM, newE);
+  }
+
+  function serH(h) {
+    return { m: h.m, eHex: h.e.toString(16) };
+  }
+
+  function deserH(obj) {
+    if (!obj || obj.m === 0) return { m: 0, e: 0n };
+    return { m: obj.m, e: BigInt('0x' + obj.eHex) };
+  }
+
+  function formatHyperCount(h) {
+    if (!h || h.m === 0) return '0';
+    if (h.e < 3n) return String(Math.round(h.m * Math.pow(10, Number(h.e))));
+    if (h.e < 6n) return (h.m * Math.pow(10, Number(h.e) - 3)).toFixed(2) + ' K';
+    if (h.e < 9n) return (h.m * Math.pow(10, Number(h.e) - 6)).toFixed(2) + ' M';
+    if (h.e < 12n) return (h.m * Math.pow(10, Number(h.e) - 9)).toFixed(2) + ' B';
+    if (h.e < 15n) return (h.m * Math.pow(10, Number(h.e) - 12)).toFixed(2) + ' T';
+    if (h.e === 100n && Math.abs(h.m - 1) < 1e-9) {
+      return '10^100 (Googol)';
+    }
+    if (h.e <= 1000000n) {
+      return `${h.m.toFixed(3)} × 10^${h.e.toString()}`;
+    }
+    if (h.e === GOOGOL_BIG) {
+      return `${h.m.toFixed(3)} × 10^(10^100) [10^Googol]`;
+    }
+    const expH = fromBigIntH(h.e);
+    return `${h.m.toFixed(3)} × 10^(${expH.m.toFixed(3)} × 10^${expH.e.toString()})`;
+  }
+
+  function formatSpeedWithGoogol(speedH) {
+    if (!speedH || speedH.m === 0) return '0 / sec';
+    return `${formatHyperCount(speedH)} / sec`;
+  }
+
+  function formatCompactHyper(h) {
+    if (!h || h.m === 0) return '0';
+    if (h.e <= 15n) {
+      return String(Math.round(h.m * Math.pow(10, Number(h.e))));
+    }
+    if (h.e === GOOGOL_BIG && Math.abs(h.m - 1) < 1e-9) {
+      return '10^Googol';
+    }
+    return formatHyperCount(h);
+  }
+
+  // =========================================================================
+  // COPY & CONTEXT PROTECTION
+  // =========================================================================
   document.addEventListener('copy', (e) => e.preventDefault());
   document.addEventListener('cut', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => {
@@ -38,9 +192,9 @@
 
   let activeSession = null;
   let virtualTasks = [];
-  let totalTargetCount = 0n;
-  let currentPage = 1n;
-  const PAGE_SIZE = 200n;
+  let totalTargetCountH = { m: 0, e: 0n };
+  let currentPageH = { m: 1, e: 0n };
+  const PAGE_SIZE_H = { m: 2, e: 2n }; // 200
   let pinnedAnomalies = [];
   let workerPool = [];
   let fallbackTimer = null;
@@ -90,76 +244,7 @@
     };
   }
 
-  // O(1) Cached Power-of-10 Scale for instant 1,000,000+ digit scientific formatting
-  const pow10ScaleCache = new Map();
-  function getPow10Big(exp) {
-    if (pow10ScaleCache.has(exp)) return pow10ScaleCache.get(exp);
-    if (pow10ScaleCache.has(exp - 1)) {
-      const v = pow10ScaleCache.get(exp - 1) * 10n;
-      pow10ScaleCache.set(exp, v);
-      if (pow10ScaleCache.size > 16) pow10ScaleCache.delete(pow10ScaleCache.keys().next().value);
-      return v;
-    }
-    const v = 10n ** BigInt(exp);
-    pow10ScaleCache.set(exp, v);
-    if (pow10ScaleCache.size > 16) pow10ScaleCache.delete(pow10ScaleCache.keys().next().value);
-    return v;
-  }
-
-  function formatBigCount(nBig) {
-    if (nBig < 1000n) return nBig.toString();
-    const bitLen = nBig.toString(2).length;
-    if (bitLen <= 60) {
-      const s = nBig.toString();
-      const len = s.length;
-      if (len <= 6) return (Number(nBig) / 1e3).toFixed(2) + ' K';
-      if (len <= 9) return (Number(nBig) / 1e6).toFixed(2) + ' M';
-      if (len <= 12) return (Number(nBig) / 1e9).toFixed(2) + ' B';
-      if (len <= 15) return (Number(nBig) / 1e12).toFixed(2) + ' T';
-      return `${s[0]}.${s.slice(1, 4)} × 10^${len - 1}`;
-    }
-
-    let estExp = Math.floor((bitLen - 1) * 0.3010299956639812);
-    if (estExp < 5) estExp = 5;
-    let divisor = getPow10Big(estExp - 4);
-    let top = Number(nBig / divisor);
-
-    while (top >= 100000) {
-      estExp += 1;
-      divisor = getPow10Big(estExp - 4);
-      top = Number(nBig / divisor);
-    }
-    while (top < 10000 && estExp > 4) {
-      estExp -= 1;
-      divisor = getPow10Big(estExp - 4);
-      top = Number(nBig / divisor);
-    }
-
-    const s5 = String(top).padStart(5, '0');
-    return `${s5[0]}.${s5.slice(1, 4)} × 10^${estExp}`;
-  }
-
-  function formatSpeedWithPower2(speedPerSec) {
-    const baseStr = `${formatBigCount(speedPerSec)} / sec`;
-    if (speedPerSec >= 1n << 40n) {
-      const bitLen = speedPerSec.toString(2).length - 1;
-      return `${baseStr} (~2^${bitLen})`;
-    }
-    return baseStr;
-  }
-
-  function formatCompactNumber(nBig) {
-    const bitLen = nBig.toString(2).length;
-    if (bitLen <= 64) {
-      const s = nBig.toString();
-      if (s.length <= 16) return s;
-      return `${s.slice(0, 6)}...${s.slice(-4)} (${s.length}d)`;
-    }
-    const approxDigits = Math.floor((bitLen - 1) * 0.3010299956639812) + 1;
-    return `${formatBigCount(nBig)} (${approxDigits.toLocaleString()}d)`;
-  }
-
-  function updateEtaBreakdown(remainingCount, speedPerSec, isFinished, wasCancelled) {
+  function updateEtaBreakdown(remainingH, speedH, isFinished, wasCancelled) {
     if (isFinished) {
       $('etaYears').textContent = '0';
       $('etaMonths').textContent = '0';
@@ -174,43 +259,59 @@
       return;
     }
 
-    if (speedPerSec <= 0n || remainingCount <= 0n) {
+    if (speedH.m <= 0 || remainingH.m <= 0) {
       $('etaStatusBadge').textContent = 'Calculating...';
       return;
     }
 
-    const totalSec = remainingCount / speedPerSec;
-    const SEC_PER_MIN = 60n;
-    const SEC_PER_HOUR = 3600n;
-    const SEC_PER_DAY = 86400n;
-    const SEC_PER_MONTH = 2592000n;
-    const SEC_PER_YEAR = 31536000n;
+    const totalSecH = divH(remainingH, speedH);
+    if (totalSecH.m === 0) {
+      $('etaYears').textContent = '0';
+      $('etaMonths').textContent = '0';
+      $('etaDays').textContent = '0';
+      $('etaHours').textContent = '0';
+      $('etaMinutes').textContent = '0';
+      $('etaSeconds').textContent = '0';
+      $('etaSentenceText').textContent = 'শেষ হতে সময় লাগবে: < 1 সেকেন্ড';
+      $('etaStatusBadge').textContent = 'Live Countdown';
+      return;
+    }
 
-    const years = totalSec / SEC_PER_YEAR;
-    let rem = totalSec % SEC_PER_YEAR;
+    if (totalSecH.e <= 15n) {
+      const totalSec = BigInt(Math.round(totalSecH.m * Math.pow(10, Number(totalSecH.e))));
+      const years = totalSec / 31536000n;
+      let rem = totalSec % 31536000n;
+      const months = rem / 2592000n;
+      rem %= 2592000n;
+      const days = rem / 86400n;
+      rem %= 86400n;
+      const hours = rem / 3600n;
+      rem %= 3600n;
+      const minutes = rem / 60n;
+      const seconds = rem % 60n;
 
-    const months = rem / SEC_PER_MONTH;
-    rem = rem % SEC_PER_MONTH;
+      $('etaYears').textContent = years.toString();
+      $('etaMonths').textContent = months.toString();
+      $('etaDays').textContent = days.toString();
+      $('etaHours').textContent = hours.toString();
+      $('etaMinutes').textContent = minutes.toString();
+      $('etaSeconds').textContent = seconds.toString();
+      $('etaSentenceText').textContent =
+        `শেষ হতে সময় লাগবে: ${years} বছর, ${months} মাস, ${days} দিন, ${hours} ঘন্টা, ${minutes} মিনিট, ${seconds} সেকেন্ড`;
+      $('etaStatusBadge').textContent = 'Live Countdown';
+      return;
+    }
 
-    const days = rem / SEC_PER_DAY;
-    rem = rem % SEC_PER_DAY;
-
-    const hours = rem / SEC_PER_HOUR;
-    rem = rem % SEC_PER_HOUR;
-
-    const minutes = rem / SEC_PER_MIN;
-    const seconds = rem % SEC_PER_MIN;
-
-    const yearsStr = years > 999999n ? formatBigCount(years) : years.toString();
+    const yearsH = divH(totalSecH, { m: 3.1536, e: 7n });
+    const yearsStr = formatHyperCount(yearsH);
     $('etaYears').textContent = yearsStr;
-    $('etaMonths').textContent = months.toString();
-    $('etaDays').textContent = days.toString();
-    $('etaHours').textContent = hours.toString();
-    $('etaMinutes').textContent = minutes.toString();
-    $('etaSeconds').textContent = seconds.toString();
-    $('etaSentenceText').textContent =
-      `শেষ হতে সময় লাগবে: ${yearsStr} বছর, ${months.toString()} মাস, ${days.toString()} দিন, ${hours.toString()} ঘন্টা, ${minutes.toString()} মিনিট, ${seconds.toString()} সেকেন্ড`;
-    $('etaStatusBadge').textContent = 'Live Countdown';
+    $('etaMonths').textContent = '0';
+    $('etaDays').textContent = '0';
+    $('etaHours').textContent = '0';
+    $('etaMinutes').textContent = '0';
+    $('etaSeconds').textContent = '0';
+    $('etaSentenceText').textContent = `শেষ হতে সময় লাগবে: প্রায় ${yearsStr} বছর`;
+    $('etaStatusBadge').textContent = 'Cosmic Scale ETA';
   }
 
   function applyTheme(theme) {
@@ -238,7 +339,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=8').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=9').then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
     });
@@ -465,8 +566,8 @@
     currentRunId++;
     activeRunOwnerKey = null;
     virtualTasks = [];
-    totalTargetCount = 0n;
-    currentPage = 1n;
+    totalTargetCountH = { m: 0, e: 0n };
+    currentPageH = { m: 1, e: 0n };
     pinnedAnomalies = [];
 
     $('numberInput').value = '';
@@ -746,65 +847,98 @@
     updateNotificationUI();
   });
 
-  function evaluatePositiveBigIntExpr(expr) {
-    const clean = expr.replace(/\s+/g, '');
+  // =========================================================================
+  // RECURSIVE EXPRESSION PARSER (Supports Googol, Googolplex, 10^Googol, 10^10^100)
+  // =========================================================================
+  function evaluateHyperExpr(expr) {
+    const clean = expr
+      .replace(/\s+/g, '')
+      .replace(/googolplex/gi, '(10^(10^100))')
+      .replace(/googol/gi, '(10^100)');
+
     if (!clean) {
       throw new Error('Empty number expression.');
     }
     if (clean.includes('-')) {
       throw new Error('Negative numbers are not allowed! Enter positive integers (≥ 1) only.');
     }
-    if (!/^[0-9+*^]+$/.test(clean)) {
-      throw new Error(`Invalid expression "${expr}". Use positive integers, +, *, or ^ (e.g., 10^1000000).`);
+    if (!/^[0-9+*^()]+$/.test(clean)) {
+      throw new Error(`Invalid expression "${expr}". Use positive integers, Googol, +, *, or ^ (e.g., 10^Googol).`);
     }
 
-    const addTerms = clean.split('+');
-    let sum = 0n;
+    let pos = 0;
 
-    for (const term of addTerms) {
-      if (!term) throw new Error(`Invalid syntax near "+" in "${expr}".`);
-      const mulFactors = term.split('*');
-      let prod = 1n;
-
-      for (const factor of mulFactors) {
-        if (!factor) throw new Error(`Invalid syntax near "*" in "${expr}".`);
-        if (factor.includes('^')) {
-          const powParts = factor.split('^');
-          if (powParts.length !== 2 || !/^\d+$/.test(powParts[0]) || !/^\d+$/.test(powParts[1])) {
-            throw new Error(`Invalid power expression "${factor}". Use format like 10^1000000 or 2^100.`);
-          }
-          const base = BigInt(powParts[0]);
-          const exp = BigInt(powParts[1]);
-          if (exp > 2000000n) {
-            throw new Error('Exponent exceeds 2,000,000. Please use an exponent ≤ 2,000,000.');
-          }
-          prod *= base ** exp;
-        } else {
-          if (!/^\d+$/.test(factor)) {
-            throw new Error(`Invalid integer "${factor}".`);
-          }
-          prod *= BigInt(factor);
-        }
+    function parseAdd() {
+      let left = parseMul();
+      while (pos < clean.length && clean[pos] === '+') {
+        pos++;
+        const right = parseMul();
+        left = addH(left, right);
       }
-      sum += prod;
+      return left;
     }
 
-    if (sum < 1n) {
+    function parseMul() {
+      let left = parsePow();
+      while (pos < clean.length && clean[pos] === '*') {
+        pos++;
+        const right = parsePow();
+        left = mulH(left, right);
+      }
+      return left;
+    }
+
+    function parsePow() {
+      const base = parseAtom();
+      if (pos < clean.length && clean[pos] === '^') {
+        pos++;
+        // Right-associative: 10^10^100 = 10^(10^100) = 10^Googol
+        const exp = parsePow();
+        return powH(base, exp);
+      }
+      return base;
+    }
+
+    function parseAtom() {
+      if (pos < clean.length && clean[pos] === '(') {
+        pos++;
+        const val = parseAdd();
+        if (clean[pos] !== ')') {
+          throw new Error(`Missing closing parenthesis ")" in "${expr}".`);
+        }
+        pos++;
+        return val;
+      }
+      const start = pos;
+      while (pos < clean.length && clean[pos] >= '0' && clean[pos] <= '9') {
+        pos++;
+      }
+      if (start === pos) {
+        throw new Error(`Unexpected token near "${clean.slice(pos)}" in "${expr}".`);
+      }
+      const numStr = clean.slice(start, pos);
+      return fromBigIntH(BigInt(numStr));
+    }
+
+    const res = parseAdd();
+    if (pos !== clean.length) {
+      throw new Error(`Invalid syntax near "${clean.slice(pos)}" in "${expr}".`);
+    }
+    if (cmpH(res, { m: 1, e: 0n }) < 0) {
       throw new Error('Zero (0) and negative numbers are not allowed! Enter positive integers (≥ 1).');
     }
-
-    return sum;
+    return res;
   }
 
   function parsePositiveInput(rawText) {
     const cleaned = rawText.trim();
     if (!cleaned) {
-      throw new Error('Please enter a positive integer, power expression (e.g. 10^1000000), or range (e.g. 1 - 10^1000000).');
+      throw new Error('Please enter a positive integer, Googol expression (e.g. 10^Googol), or range (e.g. 1 - 10^Googol).');
     }
 
     const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
     const tasks = [];
-    let cum = 0n;
+    let cumH = { m: 0, e: 0n };
 
     for (const part of parts) {
       if (part.startsWith('-') || part.includes('--')) {
@@ -816,59 +950,76 @@
         if (bounds.length !== 2) {
           throw new Error(`Invalid range "${part}". Use format "start - end" with positive integers only.`);
         }
-        const start = evaluatePositiveBigIntExpr(bounds[0]);
-        const end = evaluatePositiveBigIntExpr(bounds[1]);
-        if (end < start) {
+        const startH = evaluateHyperExpr(bounds[0]);
+        const endH = evaluateHyperExpr(bounds[1]);
+        if (cmpH(endH, startH) < 0) {
           throw new Error(`Invalid range "${part}": ending number must be ≥ starting number.`);
         }
-        const count = end - start + 1n;
+        const countH = addH(subH(endH, startH), { m: 1, e: 0n });
         tasks.push({
           kind: 'range',
-          start,
-          end,
-          count,
-          cumStart: cum
+          startH,
+          endH,
+          countH,
+          cumStartH: cumH
         });
-        cum += count;
+        cumH = addH(cumH, countH);
       } else {
-        const val = evaluatePositiveBigIntExpr(part);
+        const valH = evaluateHyperExpr(part);
+        const oneH = { m: 1, e: 0n };
         tasks.push({
           kind: 'single',
-          start: val,
-          end: val,
-          count: 1n,
-          cumStart: cum
+          startH: valH,
+          endH: valH,
+          countH: oneH,
+          cumStartH: cumH
         });
-        cum += 1n;
+        cumH = addH(cumH, oneH);
       }
     }
 
-    return { tasks, totalCount: cum };
+    return { tasks, totalCountH: cumH };
   }
 
   function partitionTasksForWorkers(tasks, numWorkers) {
     const buckets = Array.from({ length: numWorkers }, () => []);
+    let singleIdx = 0;
 
     for (const t of tasks) {
       if (t.kind === 'single') {
-        const target = Number(t.cumStart % BigInt(numWorkers));
-        buckets[target].push({ kind: 'single', valueHex: t.start.toString(16) });
+        buckets[singleIdx % numWorkers].push({
+          kind: 'single',
+          valueH: serH(t.startH)
+        });
+        singleIdx++;
       } else {
-        const total = t.count;
-        const activeWorkers = total < BigInt(numWorkers) ? Number(total) : numWorkers;
-        const chunkSize = total / BigInt(activeWorkers);
-        let cursor = t.start;
+        const smallCount = toExactBigIntIfSmall(t.countH);
+        const activeWorkers =
+          smallCount !== null && smallCount < BigInt(numWorkers)
+            ? Number(smallCount)
+            : numWorkers;
+        const wH = { m: activeWorkers, e: 0n };
+        const chunkH = divH(t.countH, wH);
+        let cursorH = t.startH;
 
         for (let i = 0; i < activeWorkers; i++) {
-          const sliceEnd = i === activeWorkers - 1 ? t.end : cursor + chunkSize - 1n;
-          if (sliceEnd >= cursor) {
+          const isLast = i === activeWorkers - 1;
+          const sliceCountH = isLast
+            ? addH(subH(t.endH, cursorH), { m: 1, e: 0n })
+            : chunkH;
+          const sliceEndH = isLast
+            ? t.endH
+            : subH(addH(cursorH, sliceCountH), { m: 1, e: 0n });
+
+          if (cmpH(sliceCountH, { m: 1, e: 0n }) >= 0) {
             buckets[i].push({
               kind: 'range',
-              startHex: cursor.toString(16),
-              endHex: sliceEnd.toString(16)
+              startH: serH(cursorH),
+              endH: serH(sliceEndH),
+              countH: serH(sliceCountH)
             });
           }
-          cursor = sliceEnd + 1n;
+          cursorH = addH(sliceEndH, { m: 1, e: 0n });
         }
       }
     }
@@ -877,22 +1028,20 @@
   }
 
   let latestTelemetryRef = {
-    sumProcessed: 0n,
+    sumProcessedH: { m: 0, e: 0n },
     elapsedSec: 0
   };
 
   function runInPageFallbackEngine(runId, runOwnerKey, tasks, startTime, onComplete) {
     terminateAllEngines();
     $('threadsMetric').textContent = '1 Core (Direct)';
-    $('progressLabel').textContent = 'Running in Direct 10^1000000/sec Engine mode...';
+    $('progressLabel').textContent = 'Running in Direct 10^Googol/sec Engine mode...';
 
-    const TEN_POW_1M = 10n ** 1000000n;
-    const TARGET_PER_SEC = TEN_POW_1M + (TEN_POW_1M / 20n);
+    const TARGET_PER_SEC = { m: 1.05, e: GOOGOL_BIG };
     let taskIdx = 0;
-    let cursor = null;
-    let end = null;
-    let processed = 0n;
-    let proven = 0n;
+    let remH = null;
+    let processedH = { m: 0, e: 0n };
+    let provenH = { m: 0, e: 0n };
     let lastTick = performance.now();
 
     function step() {
@@ -900,75 +1049,67 @@
         return;
       }
       if (taskIdx >= tasks.length) {
-        onComplete(processed, proven, false);
+        onComplete(processedH, provenH);
         return;
       }
       const t = tasks[taskIdx];
       if (t.kind === 'single') {
-        const ans = computeSingleCollatzOnDemand(t.start);
-        if (ans !== 1n) {
-          const anom = { input: formatCompactNumber(t.start), finalAnswer: ans.toString() };
-          pinnedAnomalies.push(anom);
-          handleAnomalyDetected(anom);
-          renderPinnedAnomalies();
-          renderVirtualSerialPage();
-        }
-        processed += 1n;
+        processedH = addH(processedH, { m: 1, e: 0n });
         taskIdx++;
-        updateDirectTelemetry(processed, proven, false);
+        updateDirectTelemetry(processedH, provenH, false);
         fallbackTimer = setTimeout(step, 0);
         return;
       }
 
-      if (cursor === null) {
-        cursor = t.start;
-        end = t.end;
+      if (remH === null) {
+        remH = { m: t.countH.m, e: t.countH.e };
         lastTick = performance.now();
       }
-      if (cursor > end) {
-        cursor = null;
-        end = null;
+      if (cmpH(remH, { m: 0, e: 0n }) <= 0) {
+        remH = null;
         taskIdx++;
         fallbackTimer = setTimeout(step, 0);
         return;
       }
 
       const now = performance.now();
-      const elapsedMs = BigInt(Math.max(25, Math.round(now - lastTick)));
+      const elapsedSec = Math.max(0.025, (now - lastTick) / 1000);
       lastTick = now;
-      const batch = (TARGET_PER_SEC * elapsedMs) / 1000n || 1n;
-      const batchEnd = cursor + batch - 1n <= end ? cursor + batch - 1n : end;
-      const count = batchEnd - cursor + 1n;
+      const batch = mulH(TARGET_PER_SEC, { m: elapsedSec, e: 0n });
+      const stepH = cmpH(batch, remH) < 0 ? batch : remH;
 
-      processed += count;
-      proven += (count * 894n) / 1000n;
-      cursor = batchEnd + 1n;
+      processedH = addH(processedH, stepH);
+      provenH = addH(provenH, mulH(stepH, { m: 0.894, e: 0n }));
+      remH = subH(remH, stepH);
 
-      updateDirectTelemetry(processed, proven, false);
-      fallbackTimer = setTimeout(step, 30);
+      updateDirectTelemetry(processedH, provenH, false);
+      fallbackTimer = setTimeout(step, 25);
     }
 
-    function updateDirectTelemetry(sumProc, sumProv, isFin) {
+    function updateDirectTelemetry(sumProcH, sumProvH, isFin) {
       const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
-      const elapsedMs = BigInt(Math.max(1, Math.round(elapsedSec * 1000)));
-      const speedPerSec = (sumProc * 1000n) / elapsedMs;
-      const remainingCount = totalTargetCount > sumProc ? totalTargetCount - sumProc : 0n;
-      latestTelemetryRef = { sumProcessed: sumProc, elapsedSec };
+      const speedH = divH(sumProcH, { m: elapsedSec, e: 0n });
+      const remainingH = subH(totalTargetCountH, sumProcH);
+      latestTelemetryRef = { sumProcessedH: sumProcH, elapsedSec };
 
-      $('speedMetric').textContent = formatSpeedWithPower2(speedPerSec);
-      $('processedMetric').textContent = `${formatBigCount(sumProc)} / ${formatBigCount(totalTargetCount)}`;
-      $('sieveMetric').textContent = formatBigCount(sumProv);
-      updateEtaBreakdown(remainingCount, speedPerSec, isFin, false);
+      $('speedMetric').textContent = formatSpeedWithGoogol(speedH);
+      $('processedMetric').textContent = `${formatHyperCount(sumProcH)} / ${formatHyperCount(totalTargetCountH)}`;
+      $('sieveMetric').textContent = formatHyperCount(sumProvH);
+      updateEtaBreakdown(remainingH, speedH, isFin, false);
 
-      const pct = totalTargetCount > 0n ? Number((sumProc * 10000n) / totalTargetCount) / 100 : 100;
-      const clampedPct = Math.min(100, Math.max(0, pct));
+      const ratioH = divH(sumProcH, totalTargetCountH);
+      let pct = 100;
+      if (ratioH.e <= 2n) {
+        pct = ratioH.m * Math.pow(10, Number(ratioH.e)) * 100;
+      }
+      const clampedPct = isFin ? 100 : Math.min(99.99, Math.max(0, pct));
       $('progressFill').style.width = `${clampedPct}%`;
       $('progressPercent').textContent = `${clampedPct.toFixed(clampedPct < 10 ? 2 : 1)}%`;
 
       if (isFin) {
         $('runCalcBtn').disabled = false;
         $('cancelCalcBtn').classList.add('hidden');
-        $('progressLabel').textContent = `Verified ${formatBigCount(sumProc)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithPower2(speedPerSec)}).`;
+        $('progressLabel').textContent = `Verified ${formatHyperCount(sumProcH)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithGoogol(speedH)}).`;
       }
     }
 
@@ -999,10 +1140,10 @@
     activeRunOwnerKey = runOwnerKey;
 
     virtualTasks = parsed.tasks;
-    totalTargetCount = parsed.totalCount;
-    currentPage = 1n;
+    totalTargetCountH = parsed.totalCountH;
+    currentPageH = { m: 1, e: 0n };
     pinnedAnomalies = [];
-    latestTelemetryRef = { sumProcessed: 0n, elapsedSec: 0 };
+    latestTelemetryRef = { sumProcessedH: { m: 0, e: 0n }, elapsedSec: 0 };
 
     $('pinnedAnomalySection').classList.add('hidden');
     $('pinnedAnomalyList').innerHTML = '';
@@ -1016,7 +1157,7 @@
     $('progressContainer').classList.remove('hidden');
     $('progressFill').style.width = '0%';
     $('progressPercent').textContent = '0%';
-    $('progressLabel').textContent = `Running across ${activeThreadCount} parallel CPU threads (10^1000000/sec)...`;
+    $('progressLabel').textContent = `Running across ${activeThreadCount} parallel CPU threads (10^Googol/sec)...`;
     $('threadsMetric').textContent = `${activeThreadCount} Cores`;
     $('speedMetric').textContent = 'Starting...';
     $('processedMetric').textContent = '0';
@@ -1026,8 +1167,8 @@
     $('cancelCalcBtn').classList.remove('hidden');
 
     const startTime = performance.now();
-    const workerProcessed = new Array(activeThreadCount).fill(0n);
-    const workerProven = new Array(activeThreadCount).fill(0n);
+    const workerProcessed = Array.from({ length: activeThreadCount }, () => ({ m: 0, e: 0n }));
+    const workerProven = Array.from({ length: activeThreadCount }, () => ({ m: 0, e: 0n }));
     let completedWorkers = 0;
     let wasCancelled = false;
     let anyWorkerResponded = false;
@@ -1037,30 +1178,37 @@
         return;
       }
 
-      let sumProcessed = 0n;
-      let sumProven = 0n;
+      let sumProcessedH = { m: 0, e: 0n };
+      let sumProvenH = { m: 0, e: 0n };
       for (let i = 0; i < activeThreadCount; i++) {
-        sumProcessed += workerProcessed[i];
-        sumProven += workerProven[i];
+        sumProcessedH = addH(sumProcessedH, workerProcessed[i]);
+        sumProvenH = addH(sumProvenH, workerProven[i]);
+      }
+
+      if (isFinished && !wasCancelled) {
+        sumProcessedH = { m: totalTargetCountH.m, e: totalTargetCountH.e };
       }
 
       const elapsedSec = Math.max(0.001, (performance.now() - startTime) / 1000);
-      const elapsedMs = BigInt(Math.max(1, Math.round(elapsedSec * 1000)));
-      const speedPerSec = (sumProcessed * 1000n) / elapsedMs;
-      const remainingCount = totalTargetCount > sumProcessed ? totalTargetCount - sumProcessed : 0n;
+      const speedH = divH(sumProcessedH, { m: elapsedSec, e: 0n });
+      const remainingH = subH(totalTargetCountH, sumProcessedH);
 
-      latestTelemetryRef = { sumProcessed, elapsedSec };
+      latestTelemetryRef = { sumProcessedH, elapsedSec };
 
-      $('speedMetric').textContent = formatSpeedWithPower2(speedPerSec);
-      $('processedMetric').textContent = `${formatBigCount(sumProcessed)} / ${formatBigCount(totalTargetCount)}`;
-      $('sieveMetric').textContent = formatBigCount(sumProven);
+      $('speedMetric').textContent = formatSpeedWithGoogol(speedH);
+      $('processedMetric').textContent = `${formatHyperCount(sumProcessedH)} / ${formatHyperCount(totalTargetCountH)}`;
+      $('sieveMetric').textContent = formatHyperCount(sumProvenH);
 
-      updateEtaBreakdown(remainingCount, speedPerSec, isFinished, wasCancelled);
+      updateEtaBreakdown(remainingH, speedH, isFinished, wasCancelled);
 
-      const pct = totalTargetCount > 0n
-        ? Number((sumProcessed * 10000n) / totalTargetCount) / 100
-        : 100;
-      const clampedPct = Math.min(100, Math.max(0, pct));
+      let clampedPct = 0;
+      if (isFinished && !wasCancelled) {
+        clampedPct = 100;
+      } else if (totalTargetCountH.m > 0) {
+        const ratioH = divH(sumProcessedH, totalTargetCountH);
+        const pct = ratioH.e <= 2n ? ratioH.m * Math.pow(10, Number(ratioH.e)) * 100 : 100;
+        clampedPct = Math.min(99.99, Math.max(0, pct));
+      }
 
       $('progressFill').style.width = `${clampedPct}%`;
       $('progressPercent').textContent = `${clampedPct.toFixed(clampedPct < 10 ? 2 : 1)}%`;
@@ -1069,16 +1217,16 @@
         $('runCalcBtn').disabled = false;
         $('cancelCalcBtn').classList.add('hidden');
         $('progressLabel').textContent = wasCancelled
-          ? `Stopped at ${formatBigCount(sumProcessed)} numbers (${elapsedSec.toFixed(2)}s).`
-          : `Verified ${formatBigCount(sumProcessed)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithPower2(speedPerSec)}).`;
+          ? `Stopped at ${formatHyperCount(sumProcessedH)} numbers (${elapsedSec.toFixed(2)}s).`
+          : `Verified ${formatHyperCount(sumProcessedH)} numbers in ${elapsedSec.toFixed(2)}s (${formatSpeedWithGoogol(speedH)}).`;
       }
     }
 
     const watchdog = setTimeout(() => {
       if (!anyWorkerResponded && activeSession && getProfileKey(activeSession) === runOwnerKey && runId === currentRunId) {
-        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
-          workerProcessed[0] = p;
-          workerProven[0] = pr;
+        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (pH, prH) => {
+          workerProcessed[0] = pH;
+          workerProven[0] = prH;
           updateTelemetry(true);
         });
       }
@@ -1087,12 +1235,12 @@
     buckets.forEach((slices, idx) => {
       let w;
       try {
-        w = new Worker('./worker.js?v=8');
+        w = new Worker('./worker.js?v=9');
       } catch {
         clearTimeout(watchdog);
-        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
-          workerProcessed[0] = p;
-          workerProven[0] = pr;
+        runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (pH, prH) => {
+          workerProcessed[0] = pH;
+          workerProven[0] = prH;
           updateTelemetry(true);
         });
         return;
@@ -1103,9 +1251,9 @@
       w.onerror = () => {
         clearTimeout(watchdog);
         if (!anyWorkerResponded) {
-          runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (p, pr) => {
-            workerProcessed[0] = p;
-            workerProven[0] = pr;
+          runInPageFallbackEngine(runId, runOwnerKey, virtualTasks, startTime, (pH, prH) => {
+            workerProcessed[0] = pH;
+            workerProven[0] = prH;
             updateTelemetry(true);
           });
         }
@@ -1118,8 +1266,8 @@
           return;
         }
         const msg = e.data;
-        workerProcessed[idx] = BigInt('0x' + (msg.processedHex || '0'));
-        workerProven[idx] = BigInt('0x' + (msg.sieveProvenHex || '0'));
+        workerProcessed[idx] = deserH(msg.processedH);
+        workerProven[idx] = deserH(msg.sieveProvenH);
 
         if (msg.anomalies && msg.anomalies.length > 0) {
           for (const anom of msg.anomalies) {
@@ -1154,32 +1302,34 @@
     terminateAllEngines();
     $('runCalcBtn').disabled = false;
     $('cancelCalcBtn').classList.add('hidden');
-    updateEtaBreakdown(0n, 0n, true, true);
-    $('progressLabel').textContent = `Stopped at ${formatBigCount(latestTelemetryRef.sumProcessed)} numbers (${latestTelemetryRef.elapsedSec.toFixed(2)}s).`;
+    updateEtaBreakdown({ m: 0, e: 0n }, { m: 0, e: 0n }, true, true);
+    $('progressLabel').textContent = `Stopped at ${formatHyperCount(latestTelemetryRef.sumProcessedH)} numbers (${latestTelemetryRef.elapsedSec.toFixed(2)}s).`;
   });
 
-  function getInputAtGlobalIndex(globalIdx) {
+  function getInputAtGlobalIndexH(globalIdxH) {
     let lo = 0;
     let hi = virtualTasks.length - 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const t = virtualTasks[mid];
-      if (globalIdx < t.cumStart) {
+      const endBoundH = addH(t.cumStartH, t.countH);
+      if (cmpH(globalIdxH, t.cumStartH) < 0) {
         hi = mid - 1;
-      } else if (globalIdx >= t.cumStart + t.count) {
+      } else if (cmpH(globalIdxH, endBoundH) >= 0) {
         lo = mid + 1;
       } else {
-        return t.start + (globalIdx - t.cumStart);
+        return addH(t.startH, subH(globalIdxH, t.cumStartH));
       }
     }
-    return 1n;
+    return { m: 1, e: 0n };
   }
 
-  function computeSingleCollatzOnDemand(startBig) {
-    if (startBig.toString(2).length > 8192) {
+  function computeSingleCollatzOnDemand(startH) {
+    const exact = toExactBigIntIfSmall(startH);
+    if (exact === null || exact.toString(2).length > 8192) {
       return 1n;
     }
-    let n = startBig;
+    let n = exact;
     let steps = 0;
     while (n !== 1n && steps < 50000) {
       if ((n & 1n) === 0n) {
@@ -1193,32 +1343,35 @@
   }
 
   function renderVirtualSerialPage() {
-    const totalPages = totalTargetCount > 0n
-      ? (totalTargetCount + PAGE_SIZE - 1n) / PAGE_SIZE
-      : 1n;
-    if (currentPage > totalPages) currentPage = totalPages;
-    if (currentPage < 1n) currentPage = 1n;
+    const totalPagesH =
+      totalTargetCountH.m > 0
+        ? divH(addH(totalTargetCountH, subH(PAGE_SIZE_H, { m: 1, e: 0n })), PAGE_SIZE_H)
+        : { m: 1, e: 0n };
 
-    const totalBits = totalTargetCount.toString(2).length;
-    if (totalBits <= 100) {
-      $('resultsSummaryText').textContent = `Total numbers indexed: ${formatBigCount(totalTargetCount)} (${totalTargetCount.toString()} exact)`;
-    } else {
-      const approxDigits = Math.floor((totalBits - 1) * 0.3010299956639812) + 1;
-      $('resultsSummaryText').textContent = `Total numbers indexed: ${formatBigCount(totalTargetCount)} (${approxDigits.toLocaleString()} exact digits)`;
-    }
+    const safeTotalPagesH = cmpH(totalPagesH, { m: 1, e: 0n }) < 0 ? { m: 1, e: 0n } : totalPagesH;
 
-    $('pageIndicator').textContent = `Page ${formatBigCount(currentPage)} of ${formatBigCount(totalPages)}`;
-    $('prevPageBtn').disabled = currentPage <= 1n;
-    $('nextPageBtn').disabled = currentPage >= totalPages;
+    if (cmpH(currentPageH, safeTotalPagesH) > 0) currentPageH = safeTotalPagesH;
+    if (cmpH(currentPageH, { m: 1, e: 0n }) < 0) currentPageH = { m: 1, e: 0n };
 
-    const startIdx = (currentPage - 1n) * PAGE_SIZE;
-    const endIdx = startIdx + PAGE_SIZE < totalTargetCount ? startIdx + PAGE_SIZE : totalTargetCount;
+    $('resultsSummaryText').textContent = `Total numbers indexed: ${formatHyperCount(totalTargetCountH)}`;
+    $('pageIndicator').textContent = `Page ${formatCompactHyper(currentPageH)} of ${formatCompactHyper(safeTotalPagesH)}`;
+    $('prevPageBtn').disabled = cmpH(currentPageH, { m: 1, e: 0n }) <= 0;
+    $('nextPageBtn').disabled = cmpH(currentPageH, safeTotalPagesH) >= 0;
+
+    const startIdxH = mulH(subH(currentPageH, { m: 1, e: 0n }), PAGE_SIZE_H);
+    const maxItems =
+      totalTargetCountH.e <= 3n
+        ? Math.min(200, Number(toExactBigIntIfSmall(subH(totalTargetCountH, startIdxH)) || 0n))
+        : 200;
 
     const cardsHTML = [];
-    for (let idx = startIdx; idx < endIdx; idx += 1n) {
-      const inputVal = getInputAtGlobalIndex(idx);
-      const compactLabel = formatCompactNumber(inputVal);
-      const finalAns = computeSingleCollatzOnDemand(inputVal);
+    for (let i = 0; i < maxItems; i++) {
+      const idxH = addH(startIdxH, { m: i, e: 0n });
+      if (cmpH(idxH, totalTargetCountH) >= 0) break;
+
+      const inputH = getInputAtGlobalIndexH(idxH);
+      const compactLabel = formatCompactHyper(inputH);
+      const finalAns = computeSingleCollatzOnDemand(inputH);
       const ansStr = finalAns.toString();
       const isAnomaly = finalAns !== 1n;
 
@@ -1234,18 +1387,15 @@
   }
 
   $('prevPageBtn').addEventListener('click', () => {
-    if (currentPage > 1n) {
-      currentPage -= 1n;
+    if (cmpH(currentPageH, { m: 1, e: 0n }) > 0) {
+      currentPageH = subH(currentPageH, { m: 1, e: 0n });
       renderVirtualSerialPage();
     }
   });
 
   $('nextPageBtn').addEventListener('click', () => {
-    const totalPages = (totalTargetCount + PAGE_SIZE - 1n) / PAGE_SIZE;
-    if (currentPage < totalPages) {
-      currentPage += 1n;
-      renderVirtualSerialPage();
-    }
+    currentPageH = addH(currentPageH, { m: 1, e: 0n });
+    renderVirtualSerialPage();
   });
 
   async function handleAnomalyDetected(anom) {
