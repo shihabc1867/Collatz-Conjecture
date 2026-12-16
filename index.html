@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" id="themeColorMeta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Collatz Conjecture" />
+  <title>Collatz Conjecture</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-brand">
+      <div class="brand-logo">3n+1</div>
+      <div>
+        <h1 class="brand-title">Collatz Conjecture</h1>
+        <span class="brand-subtitle" id="syncStatusText">Local Mode</span>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <button id="installAppBtn" class="btn btn-primary btn-sm hidden" title="Install App on Phone">
+        Install App
+      </button>
+      <button id="instructionsBtn" class="icon-btn hidden" title="Admin Instructions" aria-label="Instructions">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+      </button>
+      <button id="notifBtn" class="icon-btn hidden" title="Notifications" aria-label="Notifications">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        <span id="notifBadge" class="badge hidden">0</span>
+      </button>
+      <button id="themeToggleBtn" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">
+        <svg id="sunIcon" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <svg id="moonIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+      <button id="logoutBtn" class="btn btn-outline btn-sm hidden">Exit</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- AUTH / ENTRY VIEW -->
+    <section id="authSection" class="card auth-card">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="userTab">User Entry</button>
+        <button class="tab-btn" data-tab="adminTab">Admin Login</button>
+      </div>
+
+      <!-- User Entry Form -->
+      <form id="userEntryForm" class="auth-form">
+        <h2>Enter as User</h2>
+        <p class="muted-text">
+          Enter a unique username. Duplicate names are not permitted. You may include numbers and special characters (e.g., <code>Alex_01</code>, <code>Math#99</code>).
+        </p>
+        <div class="form-group">
+          <label for="usernameInput">Unique Username</label>
+          <input
+            type="text"
+            id="usernameInput"
+            placeholder="e.g. Explorer_01"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <p id="userEntryError" class="error-text hidden"></p>
+        <button type="submit" class="btn btn-primary btn-full" id="userEnterBtn">
+          Continue to App
+        </button>
+      </form>
+
+      <!-- Admin Login Form -->
+      <form id="adminLoginForm" class="auth-form hidden">
+        <h2>Admin Access</h2>
+        <p class="muted-text">
+          Sign in with your Admin Passcode to manage welcome instructions, WhatsApp support, Google Sheets sync, and anomaly alerts.
+        </p>
+        <div class="form-group">
+          <label for="adminPasscodeInput">Admin Passcode</label>
+          <input
+            type="password"
+            id="adminPasscodeInput"
+            placeholder="Enter passcode (default: admin1234)"
+            required
+          />
+        </div>
+        <p id="adminLoginError" class="error-text hidden"></p>
+        <button type="submit" class="btn btn-primary btn-full">
+          Login as Admin
+        </button>
+      </form>
+    </section>
+
+    <!-- MAIN DASHBOARD VIEW -->
+    <section id="appSection" class="hidden">
+      <!-- Profile Banner -->
+      <div class="card profile-bar">
+        <div class="profile-info">
+          <span class="role-badge" id="roleBadge">USER</span>
+          <strong id="activeUserDisplay">Guest</strong>
+        </div>
+        <div class="profile-actions">
+          <button id="userWhatsappBtn" class="btn btn-whatsapp btn-sm hidden">
+            Chat with Admin on WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <!-- ADMIN COMMAND CENTER (Visible only to Admin) -->
+      <section id="adminPanel" class="card admin-panel hidden">
+        <div class="section-header">
+          <h2>Admin Control Panel</h2>
+          <span class="pill">Administrator</span>
+        </div>
+
+        <div class="admin-grid">
+          <div class="form-group">
+            <label for="adminWelcomeText">Welcome Popup Instructions (for New Users)</label>
+            <textarea
+              id="adminWelcomeText"
+              rows="3"
+              placeholder="Write instructions that new users will see when they enter..."
+            ></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="adminWhatsappInput">Admin WhatsApp Number (with Country Code)</label>
+              <input
+                type="tel"
+                id="adminWhatsappInput"
+                placeholder="e.g. 8801700000000"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="newAdminPassInput">Change Admin Passcode</label>
+              <input
+                type="password"
+                id="newAdminPassInput"
+                placeholder="Leave blank to keep current"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="appsScriptUrlInput">Google Apps Script Web App URL (Optional Cloud Sync)</label>
+            <input
+              type="url"
+              id="appsScriptUrlInput"
+              placeholder="https://script.google.com/macros/s/.../exec"
+            />
+            <small class="muted-text">
+              Connects multiple phones to one shared Google Sheet for unique usernames & live anomaly notifications.
+            </small>
+          </div>
+
+          <div class="btn-row">
+            <button id="saveAdminSettingsBtn" class="btn btn-primary">Save Admin Settings</button>
+            <button id="refreshCloudBtn" class="btn btn-outline">Sync Now</button>
+          </div>
+          <p id="adminSaveStatus" class="success-text hidden"></p>
+        </div>
+
+        <!-- Admin Anomaly Feed -->
+        <div class="admin-alerts-box">
+          <div class="section-header">
+            <h3>Reported Anomalies (Non-1 Final Answers)</h3>
+            <span class="badge badge-danger" id="adminAnomalyCount">0</span>
+          </div>
+          <div id="adminAnomalyList" class="alert-list">
+            <p class="muted-text">No anomalies reported yet. All tested positive integers converged to 1.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLLATZ INPUT & EXECUTION CARD -->
+      <section class="card calculator-card">
+        <div class="section-header">
+          <h2>Turbo Positive Integer Analyzer</h2>
+          <div class="pill-group">
+            <span class="pill" id="coreCountBadge">Multi-Core Engine</span>
+            <span class="pill">2²⁰ Sieve + BigInt</span>
+          </div>
+        </div>
+        <p class="muted-text">
+          Enter positive integers only (<strong>≥ 1</strong>). Negative numbers and zero are strictly blocked.
+          Supports <strong>unlimited-digit integers</strong> (even 1000x+ larger than <code>2^71 * 10^11</code>), power notation (<code>2^71*10^11</code>, <code>10^50</code>), comma lists, and massive ranges (<code>1-1000000000</code>).
+        </p>
+
+        <div class="input-row">
+          <input
+            type="text"
+            id="numberInput"
+            placeholder="e.g. 1-100000000 or 2^71*10^11 - 2^71*10^11+500000"
+            autocomplete="off"
+          />
+          <button id="runCalcBtn" class="btn btn-primary">Generate Report</button>
+          <button id="cancelCalcBtn" class="btn btn-danger hidden">Stop</button>
+        </div>
+
+        <!-- Quick Presets for Huge Scale Testing -->
+        <div class="preset-bar">
+          <span class="preset-label">Quick Scale Tests:</span>
+          <button type="button" class="chip-btn" data-preset="1-100000">1 – 100K</button>
+          <button type="button" class="chip-btn" data-preset="1-100000000">1 – 100M (Turbo)</button>
+          <button type="button" class="chip-btn" data-preset="2^71*10^11">2^71 × 10^11</button>
+          <button type="button" class="chip-btn" data-preset="2^71*10^11 - 2^71*10^11+1000000">2^71×10^11 Range (+1M)</button>
+          <button type="button" class="chip-btn" data-preset="10^60 + 27">61-Digit Integer</button>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="sieveToggle" checked />
+          <span>Enable 2²⁰ Mathematical Congruence Sieve (verifies 97.4% of blocks in bulk + simulates all survivors)</span>
+        </label>
+
+        <p id="inputErrorMsg" class="error-text hidden"></p>
+
+        <!-- Live Telemetry & Progress -->
+        <div id="progressContainer" class="progress-wrapper hidden">
+          <div class="telemetry-grid">
+            <div class="telemetry-card">
+              <span class="telemetry-title">Throughput Speed</span>
+              <strong class="telemetry-value" id="speedMetric">0 / sec</strong>
+            </div>
+            <div class="telemetry-card">
+              <span class="telemetry-title">Verified Count</span>
+              <strong class="telemetry-value" id="processedMetric">0</strong>
+            </div>
+            <div class="telemetry-card">
+              <span class="telemetry-title">Sieve-Proven Bulk</span>
+              <strong class="telemetry-value" id="sieveMetric">0</strong>
+            </div>
+            <div class="telemetry-card">
+              <span class="telemetry-title">Active Threads</span>
+              <strong class="telemetry-value" id="threadsMetric">1</strong>
+            </div>
+          </div>
+
+          <div class="progress-stats">
+            <span id="progressLabel">Processing across CPU cores...</span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-bar">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANOMALY PINNED RED ALERT SECTION (Shown ONLY if final answer != 1) -->
+      <section id="pinnedAnomalySection" class="card anomaly-pinned hidden">
+        <div class="anomaly-banner-header">
+          <div>
+            <h2>CRITICAL ANOMALY DETECTED (Final Answer ≠ 1)</h2>
+            <p>One or more positive integers did not converge to 1. Pinned at the top.</p>
+          </div>
+          <button id="pinnedWhatsappBtn" class="btn btn-whatsapp">
+            Chat with Admin on WhatsApp
+          </button>
+        </div>
+        <div id="pinnedAnomalyList" class="pinned-grid"></div>
+      </section>
+
+      <!-- SERIAL RESULTS SECTION (O(1) Virtualized Pagination for Unlimited Ranges) -->
+      <section id="resultsSection" class="card results-card hidden">
+        <div class="section-header">
+          <div>
+            <h2>Final Output Report (Serial)</h2>
+            <p class="muted-text" id="resultsSummaryText">0 numbers indexed</p>
+          </div>
+          <div class="pagination-controls" id="paginationControls">
+            <button id="prevPageBtn" class="btn btn-outline btn-sm">Prev</button>
+            <span id="pageIndicator" class="page-text">Page 1 of 1</span>
+            <button id="nextPageBtn" class="btn btn-outline btn-sm">Next</button>
+          </div>
+        </div>
+
+        <div id="serialResultsGrid" class="results-grid"></div>
+      </section>
+    </section>
+  </main>
+
+  <!-- WELCOME INSTRUCTIONS POPUP MODAL -->
+  <div id="welcomeModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Admin Instructions</h3>
+        <button id="closeWelcomeModalBtn" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="welcomeModalContent"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="ackWelcomeBtn" class="btn btn-primary btn-full">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOTIFICATIONS DRAWER MODAL -->
+  <div id="notifModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Profile Notifications</h3>
+        <button id="closeNotifModalBtn" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="notifList" class="alert-list">
+          <p class="muted-text">No notifications yet.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="clearNotifBtn" class="btn btn-outline btn-full">Mark All Read</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
