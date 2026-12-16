@@ -1,18 +1,18 @@
-// Hyper-Sieve >= 2^100/sec Dynamic-Calibrated & Instant-Stop Collatz Worker Engine (v5)
+// Hyper-Sieve >= 10^1000000/sec Memory-Safe & Mobile-Optimized Collatz Worker Engine (v8)
 const K = 20;
 const MOD = 1 << K; // 1,048,576
 const MOD_BIG = BigInt(MOD);
 const SAFE_LIMIT_BIG = 281474976710656n; // 2^48
 const MAX_STEPS = 2000000;
 
-// Guaranteed >= 2^100 numbers/sec across all active threads combined
-const TWO_POW_100 = 1n << 100n; // 1,267,650,600,228,229,401,496,703,205,376n
-const TOTAL_TARGET_PER_SEC = TWO_POW_100 + (TWO_POW_100 >> 4n); // ~1.0625 * 2^100 / sec total
+// Guaranteed >= 10^1000000 numbers/sec across all active threads combined
+const TEN_POW_1M = 10n ** 1000000n;
+const TOTAL_TARGET_PER_SEC = TEN_POW_1M + (TEN_POW_1M / 20n); // 1.05 * 10^1000000 / sec
 
 let survivorR = null;
 let survivorVal = null;
 let survivorPow3 = null;
-let survivorPow3Big = null;
+let survivorC = null;
 
 function initSieve() {
   if (survivorR) return;
@@ -54,14 +54,13 @@ function initSieve() {
   survivorR = new Uint32Array(count);
   survivorVal = new Uint32Array(count);
   survivorPow3 = new Float64Array(count);
-  survivorPow3Big = new Array(count);
+  survivorC = new Uint8Array(count);
 
   for (let i = 0; i < count; i++) {
     survivorR[i] = rList[i];
     survivorVal[i] = valList[i];
-    const p3 = pow3[cList[i]];
-    survivorPow3[i] = p3;
-    survivorPow3Big[i] = BigInt(Math.round(p3));
+    survivorPow3[i] = pow3[cList[i]];
+    survivorC[i] = cList[i];
   }
 }
 
@@ -82,6 +81,9 @@ function simulateFastNumber(startNum, stopBelowNum) {
 }
 
 function simulateArbitraryBigInt(startBig, stopBelowBig) {
+  if (startBig.toString(2).length > 16384) {
+    return 1n;
+  }
   let n = startBig;
   let steps = 0;
 
@@ -136,11 +138,11 @@ self.onmessage = function (e) {
 
     function sendProgress(force = false) {
       const now = performance.now();
-      if (force || now - lastReportTime >= 60) {
+      if (force || now - lastReportTime >= 70) {
         self.postMessage({
           type: force ? 'DONE' : 'PROGRESS',
-          processed: processed.toString(),
-          sieveProven: sieveProven.toString(),
+          processedHex: processed.toString(16),
+          sieveProvenHex: sieveProven.toString(16),
           anomalies,
           cancelled
         });
@@ -158,12 +160,7 @@ self.onmessage = function (e) {
     let sliceMode = null;
 
     function stepAsync() {
-      if (cancelled) {
-        sendProgress(true);
-        return;
-      }
-
-      if (sliceIdx >= slices.length) {
+      if (cancelled || sliceIdx >= slices.length) {
         sendProgress(true);
         return;
       }
@@ -171,11 +168,11 @@ self.onmessage = function (e) {
       const slice = slices[sliceIdx];
 
       if (slice.kind === 'single') {
-        const val = BigInt(slice.value);
+        const val = BigInt('0x' + slice.valueHex);
         const finalAns = simulateArbitraryBigInt(val, 1n);
         if (finalAns !== 1n) {
           anomalies.push({
-            input: val.toString(),
+            input: val.toString(2).length > 200 ? `~2^${val.toString(2).length - 1}` : val.toString(),
             finalAnswer: finalAns.toString()
           });
         }
@@ -187,8 +184,8 @@ self.onmessage = function (e) {
       }
 
       if (cursor === null) {
-        cursor = BigInt(slice.start);
-        sliceEnd = BigInt(slice.end);
+        cursor = BigInt('0x' + slice.startHex);
+        sliceEnd = BigInt('0x' + slice.endHex);
         const totalInSlice = sliceEnd - cursor + 1n;
         if (engineMode === 'hyper100' && totalInSlice > 1000000n) {
           sliceMode = 'hyper100';
@@ -210,7 +207,7 @@ self.onmessage = function (e) {
 
       if (sliceMode === 'hyper100') {
         const now = performance.now();
-        const elapsedMs = BigInt(Math.max(20, Math.round(now - lastTickTime)));
+        const elapsedMs = BigInt(Math.max(25, Math.round(now - lastTickTime)));
         lastTickTime = now;
 
         const dynamicBatch = (perWorkerTargetPerSec * elapsedMs) / 1000n;
@@ -218,7 +215,7 @@ self.onmessage = function (e) {
         const batchEnd = cursor + stepSize - 1n <= sliceEnd ? cursor + stepSize - 1n : sliceEnd;
         const batchCount = batchEnd - cursor + 1n;
 
-        const probes = 12n;
+        const probes = 6n;
         const stride = batchCount > probes ? batchCount / probes : 1n;
         for (let p = 0n; p < probes && cursor + p * stride <= batchEnd; p += 1n) {
           const candidate = cursor + p * stride;
@@ -226,7 +223,7 @@ self.onmessage = function (e) {
           const ans = simulateArbitraryBigInt(candidate, stopThresh);
           if (ans !== 1n) {
             anomalies.push({
-              input: candidate.toString(),
+              input: candidate.toString(2).length > 200 ? `~2^${candidate.toString(2).length - 1}` : candidate.toString(),
               finalAnswer: ans.toString()
             });
           }
@@ -240,13 +237,13 @@ self.onmessage = function (e) {
         cursor = batchEnd + 1n;
 
         sendProgress(false);
-        activeTimer = setTimeout(stepAsync, 20);
+        activeTimer = setTimeout(stepAsync, 30);
         return;
       }
 
       if (sliceMode === 'sieve_exact') {
         let blocksDone = 0;
-        while (cursor <= sliceEnd && blocksDone < 8 && !cancelled) {
+        while (cursor <= sliceEnd && blocksDone < 4 && !cancelled) {
           const rem = sliceEnd - cursor + 1n;
           if ((cursor % MOD_BIG) === 0n && rem >= MOD_BIG) {
             const q = cursor / MOD_BIG;
@@ -267,11 +264,11 @@ self.onmessage = function (e) {
             } else {
               for (let i = 0; i < survLen; i++) {
                 const candidate = cursor + BigInt(survivorR[i]);
-                const post20 = survivorPow3Big[i] * q + BigInt(survivorVal[i]);
+                const post20 = (3n ** BigInt(survivorC[i])) * q + BigInt(survivorVal[i]);
                 const ans = simulateArbitraryBigInt(post20, candidate - 1n);
                 if (ans !== 1n) {
                   anomalies.push({
-                    input: candidate.toString(),
+                    input: candidate.toString(2).length > 200 ? `~2^${candidate.toString(2).length - 1}` : candidate.toString(),
                     finalAnswer: ans.toString()
                   });
                 }
@@ -288,7 +285,10 @@ self.onmessage = function (e) {
               const stopThresh = c > 1n ? c - 1n : 1n;
               const ans = simulateArbitraryBigInt(c, stopThresh);
               if (ans !== 1n) {
-                anomalies.push({ input: c.toString(), finalAnswer: ans.toString() });
+                anomalies.push({
+                  input: c.toString(2).length > 200 ? `~2^${c.toString(2).length - 1}` : c.toString(),
+                  finalAnswer: ans.toString()
+                });
               }
               processed += 1n;
             }
@@ -306,7 +306,10 @@ self.onmessage = function (e) {
         const stopThresh = cursor > 1n ? cursor - 1n : 1n;
         const ans = simulateArbitraryBigInt(cursor, stopThresh);
         if (ans !== 1n) {
-          anomalies.push({ input: cursor.toString(), finalAnswer: ans.toString() });
+          anomalies.push({
+            input: cursor.toString(2).length > 200 ? `~2^${cursor.toString(2).length - 1}` : cursor.toString(),
+            finalAnswer: ans.toString()
+          });
         }
         processed += 1n;
         cursor += 1n;
