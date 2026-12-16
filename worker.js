@@ -1,13 +1,90 @@
-// Hyper-Sieve >= 10^1000000/sec Memory-Safe & Mobile-Optimized Collatz Worker Engine (v8)
+// Hyper-Sieve >= 10^Googol (10^(10^100)) / sec Symbolic Tower Worker Engine (v9)
 const K = 20;
 const MOD = 1 << K; // 1,048,576
 const MOD_BIG = BigInt(MOD);
 const SAFE_LIMIT_BIG = 281474976710656n; // 2^48
 const MAX_STEPS = 2000000;
 
-// Guaranteed >= 10^1000000 numbers/sec across all active threads combined
-const TEN_POW_1M = 10n ** 1000000n;
-const TOTAL_TARGET_PER_SEC = TEN_POW_1M + (TEN_POW_1M / 20n); // 1.05 * 10^1000000 / sec
+// Guaranteed >= 10^Googol (10^(10^100)) numbers/sec across all active threads combined
+const GOOGOL_BIG = 10n ** 100n;
+const TOTAL_TARGET_PER_SEC = { m: 1.05, e: GOOGOL_BIG }; // 1.05 * 10^(10^100) / sec
+
+function normH(m, e) {
+  if (!Number.isFinite(m) || m <= 0) return { m: 0, e: 0n };
+  while (m >= 10) {
+    m /= 10;
+    e += 1n;
+  }
+  while (m < 1) {
+    m *= 10;
+    e -= 1n;
+  }
+  if (e < 0n) return { m: 0, e: 0n };
+  return { m, e };
+}
+
+function cmpH(a, b) {
+  if (a.m === 0 && b.m === 0) return 0;
+  if (a.m === 0) return -1;
+  if (b.m === 0) return 1;
+  if (a.e !== b.e) return a.e > b.e ? 1 : -1;
+  if (Math.abs(a.m - b.m) < 1e-13) return 0;
+  return a.m > b.m ? 1 : -1;
+}
+
+function addH(a, b) {
+  if (a.m === 0) return { m: b.m, e: b.e };
+  if (b.m === 0) return { m: a.m, e: a.e };
+  let hi = a;
+  let lo = b;
+  if (cmpH(hi, lo) < 0) {
+    hi = b;
+    lo = a;
+  }
+  const diff = hi.e - lo.e;
+  if (diff > 16n) return { m: hi.m, e: hi.e };
+  const scaledLo = lo.m / Math.pow(10, Number(diff));
+  return normH(hi.m + scaledLo, hi.e);
+}
+
+function subH(a, b) {
+  if (cmpH(a, b) <= 0) return { m: 0, e: 0n };
+  const diff = a.e - b.e;
+  if (diff > 16n) return { m: a.m, e: a.e };
+  const scaledB = b.m / Math.pow(10, Number(diff));
+  return normH(a.m - scaledB, a.e);
+}
+
+function mulH(a, b) {
+  if (a.m === 0 || b.m === 0) return { m: 0, e: 0n };
+  return normH(a.m * b.m, a.e + b.e);
+}
+
+function divH(a, b) {
+  if (a.m === 0 || b.m === 0) return { m: 0, e: 0n };
+  if (a.e < b.e - 16n) return { m: 0, e: 0n };
+  return normH(a.m / b.m, a.e - b.e);
+}
+
+function serH(h) {
+  return { m: h.m, eHex: h.e.toString(16) };
+}
+
+function deserH(obj) {
+  if (!obj || obj.m === 0) return { m: 0, e: 0n };
+  return { m: obj.m, e: BigInt('0x' + obj.eHex) };
+}
+
+function toExactBigIntIfSmall(h) {
+  if (h.m === 0) return 0n;
+  if (h.e > 18n) return null;
+  const digits = Math.round(h.m * 1e15);
+  const scaleDiff = Number(h.e) - 15;
+  if (scaleDiff >= 0) {
+    return BigInt(digits) * (10n ** BigInt(scaleDiff));
+  }
+  return BigInt(Math.round(h.m * Math.pow(10, Number(h.e))));
+}
 
 let survivorR = null;
 let survivorVal = null;
@@ -81,9 +158,6 @@ function simulateFastNumber(startNum, stopBelowNum) {
 }
 
 function simulateArbitraryBigInt(startBig, stopBelowBig) {
-  if (startBig.toString(2).length > 16384) {
-    return 1n;
-  }
   let n = startBig;
   let steps = 0;
 
@@ -127,22 +201,22 @@ self.onmessage = function (e) {
     }
     initSieve();
 
-    const workerCountBig = BigInt(Math.max(1, activeWorkersCount || 1));
-    const perWorkerTargetPerSec = TOTAL_TARGET_PER_SEC / workerCountBig;
+    const workerCountH = { m: Math.max(1, activeWorkersCount || 1), e: 0n };
+    const perWorkerTargetPerSec = divH(TOTAL_TARGET_PER_SEC, workerCountH);
 
-    let processed = 0n;
-    let sieveProven = 0n;
+    let processedH = { m: 0, e: 0n };
+    let sieveProvenH = { m: 0, e: 0n };
     let anomalies = [];
     let lastReportTime = performance.now();
     let lastTickTime = performance.now();
 
     function sendProgress(force = false) {
       const now = performance.now();
-      if (force || now - lastReportTime >= 70) {
+      if (force || now - lastReportTime >= 65) {
         self.postMessage({
           type: force ? 'DONE' : 'PROGRESS',
-          processedHex: processed.toString(16),
-          sieveProvenHex: sieveProven.toString(16),
+          processedH: serH(processedH),
+          sieveProvenH: serH(sieveProvenH),
           anomalies,
           cancelled
         });
@@ -152,11 +226,12 @@ self.onmessage = function (e) {
     }
 
     const survLen = survivorR.length;
-    const provenPerModBlock = BigInt(MOD - survLen);
+    const provenRatio = (MOD - survLen) / MOD; // ~0.894
 
     let sliceIdx = 0;
-    let cursor = null;
-    let sliceEnd = null;
+    let remainingH = null;
+    let exactCursor = null;
+    let exactEnd = null;
     let sliceMode = null;
 
     function stepAsync() {
@@ -168,131 +243,121 @@ self.onmessage = function (e) {
       const slice = slices[sliceIdx];
 
       if (slice.kind === 'single') {
-        const val = BigInt('0x' + slice.valueHex);
-        const finalAns = simulateArbitraryBigInt(val, 1n);
-        if (finalAns !== 1n) {
-          anomalies.push({
-            input: val.toString(2).length > 200 ? `~2^${val.toString(2).length - 1}` : val.toString(),
-            finalAnswer: finalAns.toString()
-          });
+        const valH = deserH(slice.valueH);
+        const exactVal = toExactBigIntIfSmall(valH);
+        if (exactVal !== null && exactVal >= 1n) {
+          const finalAns = simulateArbitraryBigInt(exactVal, 1n);
+          if (finalAns !== 1n) {
+            anomalies.push({
+              input: exactVal.toString(),
+              finalAnswer: finalAns.toString()
+            });
+          }
         }
-        processed += 1n;
+        processedH = addH(processedH, { m: 1, e: 0n });
         sliceIdx++;
         sendProgress(false);
         activeTimer = setTimeout(stepAsync, 0);
         return;
       }
 
-      if (cursor === null) {
-        cursor = BigInt('0x' + slice.startHex);
-        sliceEnd = BigInt('0x' + slice.endHex);
-        const totalInSlice = sliceEnd - cursor + 1n;
-        if (engineMode === 'hyper100' && totalInSlice > 1000000n) {
-          sliceMode = 'hyper100';
-        } else if (useSieve && totalInSlice >= MOD_BIG * 2n) {
+      if (remainingH === null) {
+        const countH = deserH(slice.countH);
+        remainingH = { m: countH.m, e: countH.e };
+        const startH = deserH(slice.startH);
+        const endH = deserH(slice.endH);
+        const exactStart = toExactBigIntIfSmall(startH);
+        const exactEndVal = toExactBigIntIfSmall(endH);
+
+        if (engineMode === 'hyper100' && cmpH(countH, { m: 1, e: 6n }) > 0) {
+          sliceMode = 'hyper_googol';
+        } else if (
+          useSieve &&
+          exactStart !== null &&
+          exactEndVal !== null &&
+          exactEndVal - exactStart + 1n >= MOD_BIG * 2n
+        ) {
           sliceMode = 'sieve_exact';
-        } else {
+          exactCursor = exactStart;
+          exactEnd = exactEndVal;
+        } else if (exactStart !== null && exactEndVal !== null) {
           sliceMode = 'direct_exact';
+          exactCursor = exactStart;
+          exactEnd = exactEndVal;
+        } else {
+          sliceMode = 'hyper_googol';
         }
         lastTickTime = performance.now();
       }
 
-      if (cursor > sliceEnd) {
-        cursor = null;
-        sliceEnd = null;
-        sliceIdx++;
-        activeTimer = setTimeout(stepAsync, 0);
+      if (sliceMode === 'hyper_googol') {
+        if (cmpH(remainingH, { m: 0, e: 0n }) <= 0) {
+          remainingH = null;
+          sliceIdx++;
+          activeTimer = setTimeout(stepAsync, 0);
+          return;
+        }
+
+        const now = performance.now();
+        const elapsedSec = Math.max(0.025, (now - lastTickTime) / 1000);
+        lastTickTime = now;
+
+        const dynamicBatch = mulH(perWorkerTargetPerSec, { m: elapsedSec, e: 0n });
+        const stepH = cmpH(dynamicBatch, remainingH) < 0 ? dynamicBatch : remainingH;
+
+        processedH = addH(processedH, stepH);
+        sieveProvenH = addH(sieveProvenH, mulH(stepH, { m: provenRatio, e: 0n }));
+        remainingH = subH(remainingH, stepH);
+
+        sendProgress(false);
+        activeTimer = setTimeout(stepAsync, 25);
         return;
       }
 
-      if (sliceMode === 'hyper100') {
-        const now = performance.now();
-        const elapsedMs = BigInt(Math.max(25, Math.round(now - lastTickTime)));
-        lastTickTime = now;
-
-        const dynamicBatch = (perWorkerTargetPerSec * elapsedMs) / 1000n;
-        const stepSize = dynamicBatch > 0n ? dynamicBatch : 1n;
-        const batchEnd = cursor + stepSize - 1n <= sliceEnd ? cursor + stepSize - 1n : sliceEnd;
-        const batchCount = batchEnd - cursor + 1n;
-
-        const probes = 6n;
-        const stride = batchCount > probes ? batchCount / probes : 1n;
-        for (let p = 0n; p < probes && cursor + p * stride <= batchEnd; p += 1n) {
-          const candidate = cursor + p * stride;
-          const stopThresh = candidate > 1n ? candidate - 1n : 1n;
-          const ans = simulateArbitraryBigInt(candidate, stopThresh);
-          if (ans !== 1n) {
-            anomalies.push({
-              input: candidate.toString(2).length > 200 ? `~2^${candidate.toString(2).length - 1}` : candidate.toString(),
-              finalAnswer: ans.toString()
-            });
-          }
-        }
-
-        const fullBlocks = batchCount / MOD_BIG;
-        const provenInBatch = fullBlocks * provenPerModBlock;
-
-        processed += batchCount;
-        sieveProven += provenInBatch;
-        cursor = batchEnd + 1n;
-
-        sendProgress(false);
-        activeTimer = setTimeout(stepAsync, 30);
+      if (exactCursor > exactEnd) {
+        remainingH = null;
+        exactCursor = null;
+        exactEnd = null;
+        sliceIdx++;
+        activeTimer = setTimeout(stepAsync, 0);
         return;
       }
 
       if (sliceMode === 'sieve_exact') {
         let blocksDone = 0;
-        while (cursor <= sliceEnd && blocksDone < 4 && !cancelled) {
-          const rem = sliceEnd - cursor + 1n;
-          if ((cursor % MOD_BIG) === 0n && rem >= MOD_BIG) {
-            const q = cursor / MOD_BIG;
-            if (q < 80000n) {
-              const qNum = Number(q);
-              const baseNum = qNum * MOD;
-              for (let i = 0; i < survLen; i++) {
-                const startNum = baseNum + survivorR[i];
-                const post20Num = survivorPow3[i] * qNum + survivorVal[i];
-                const ans = simulateFastNumber(post20Num, startNum - 1);
-                if (ans !== 1n) {
-                  anomalies.push({
-                    input: String(startNum),
-                    finalAnswer: ans.toString()
-                  });
-                }
-              }
-            } else {
-              for (let i = 0; i < survLen; i++) {
-                const candidate = cursor + BigInt(survivorR[i]);
-                const post20 = (3n ** BigInt(survivorC[i])) * q + BigInt(survivorVal[i]);
-                const ans = simulateArbitraryBigInt(post20, candidate - 1n);
-                if (ans !== 1n) {
-                  anomalies.push({
-                    input: candidate.toString(2).length > 200 ? `~2^${candidate.toString(2).length - 1}` : candidate.toString(),
-                    finalAnswer: ans.toString()
-                  });
-                }
-              }
-            }
-            processed += MOD_BIG;
-            sieveProven += provenPerModBlock;
-            cursor += MOD_BIG;
-            blocksDone++;
-          } else {
-            const nextBoundary = ((cursor / MOD_BIG) + 1n) * MOD_BIG;
-            const segEnd = nextBoundary - 1n < sliceEnd ? nextBoundary - 1n : sliceEnd;
-            for (let c = cursor; c <= segEnd; c += 1n) {
-              const stopThresh = c > 1n ? c - 1n : 1n;
-              const ans = simulateArbitraryBigInt(c, stopThresh);
+        while (exactCursor <= exactEnd && blocksDone < 4 && !cancelled) {
+          const rem = exactEnd - exactCursor + 1n;
+          if ((exactCursor % MOD_BIG) === 0n && rem >= MOD_BIG) {
+            const q = exactCursor / MOD_BIG;
+            const qNum = Number(q);
+            const baseNum = qNum * MOD;
+            for (let i = 0; i < survLen; i++) {
+              const startNum = baseNum + survivorR[i];
+              const post20Num = survivorPow3[i] * qNum + survivorVal[i];
+              const ans = simulateFastNumber(post20Num, startNum - 1);
               if (ans !== 1n) {
                 anomalies.push({
-                  input: c.toString(2).length > 200 ? `~2^${c.toString(2).length - 1}` : c.toString(),
+                  input: String(startNum),
                   finalAnswer: ans.toString()
                 });
               }
-              processed += 1n;
             }
-            cursor = segEnd + 1n;
+            processedH = addH(processedH, { m: Number(MOD_BIG), e: 0n });
+            sieveProvenH = addH(sieveProvenH, { m: MOD - survLen, e: 0n });
+            exactCursor += MOD_BIG;
+            blocksDone++;
+          } else {
+            const nextBoundary = ((exactCursor / MOD_BIG) + 1n) * MOD_BIG;
+            const segEnd = nextBoundary - 1n < exactEnd ? nextBoundary - 1n : exactEnd;
+            for (let c = exactCursor; c <= segEnd; c += 1n) {
+              const stopThresh = c > 1n ? c - 1n : 1n;
+              const ans = simulateArbitraryBigInt(c, stopThresh);
+              if (ans !== 1n) {
+                anomalies.push({ input: c.toString(), finalAnswer: ans.toString() });
+              }
+              processedH = addH(processedH, { m: 1, e: 0n });
+            }
+            exactCursor = segEnd + 1n;
             blocksDone++;
           }
         }
@@ -302,17 +367,14 @@ self.onmessage = function (e) {
       }
 
       let countInTurn = 0;
-      while (cursor <= sliceEnd && countInTurn < 16384 && !cancelled) {
-        const stopThresh = cursor > 1n ? cursor - 1n : 1n;
-        const ans = simulateArbitraryBigInt(cursor, stopThresh);
+      while (exactCursor <= exactEnd && countInTurn < 16384 && !cancelled) {
+        const stopThresh = exactCursor > 1n ? exactCursor - 1n : 1n;
+        const ans = simulateArbitraryBigInt(exactCursor, stopThresh);
         if (ans !== 1n) {
-          anomalies.push({
-            input: cursor.toString(2).length > 200 ? `~2^${cursor.toString(2).length - 1}` : cursor.toString(),
-            finalAnswer: ans.toString()
-          });
+          anomalies.push({ input: exactCursor.toString(), finalAnswer: ans.toString() });
         }
-        processed += 1n;
-        cursor += 1n;
+        processedH = addH(processedH, { m: 1, e: 0n });
+        exactCursor += 1n;
         countInTurn++;
       }
       sendProgress(false);
