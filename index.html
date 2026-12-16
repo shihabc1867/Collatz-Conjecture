@@ -9,14 +9,20 @@
   <meta name="apple-mobile-web-app-title" content="Collatz Conjecture" />
   <title>Collatz Conjecture</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect x='8' y='8' width='176' height='176' rx='42' fill='%23192338' stroke='%233b82f6' stroke-width='10'/%3E%3Cline x1='96' y1='52' x2='58' y2='112' stroke='%2360a5fa' stroke-width='7'/%3E%3Cline x1='96' y1='52' x2='134' y2='112' stroke='%2334d399' stroke-width='7'/%3E%3Cline x1='58' y1='112' x2='134' y2='112' stroke='%23cbd5e1' stroke-width='6'/%3E%3Ccircle cx='96' cy='52' r='26' fill='%233b82f6'/%3E%3Ctext x='96' y='62' font-family='sans-serif' font-weight='800' font-size='28' fill='%23fff' text-anchor='middle'%3E1%3C/text%3E%3Ccircle cx='58' cy='112' r='16' fill='%23f59e0b'/%3E%3Ccircle cx='134' cy='112' r='16' fill='%2310b981'/%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <header class="navbar">
     <div class="nav-brand">
-      <img src="./icon-192.png" alt="Logo" class="brand-icon" />
+      <img
+        id="brandLogoImg"
+        src="./icon-192.png"
+        alt="Collatz Conjecture"
+        class="brand-icon"
+        onerror="if(!this.dataset.triedSub){this.dataset.triedSub='1';this.src='./icons/icon-192.png';}else{this.onerror=null;this.src=&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect x='8' y='8' width='176' height='176' rx='42' fill='%23192338' stroke='%233b82f6' stroke-width='10'/%3E%3Cline x1='96' y1='50' x2='56' y2='110' stroke='%2360a5fa' stroke-width='7'/%3E%3Cline x1='96' y1='50' x2='136' y2='110' stroke='%2334d399' stroke-width='7'/%3E%3Cline x1='56' y1='110' x2='136' y2='110' stroke='%23cbd5e1' stroke-width='6'/%3E%3Ccircle cx='96' cy='50' r='25' fill='%233b82f6'/%3E%3Ctext x='96' y='60' font-family='sans-serif' font-weight='800' font-size='28' fill='%23fff' text-anchor='middle'%3E1%3C/text%3E%3Ccircle cx='56' cy='110' r='15' fill='%23f59e0b'/%3E%3Ccircle cx='136' cy='110' r='15' fill='%2310b981'/%3E%3Ctext x='96' y='154' font-family='sans-serif' font-weight='700' font-size='15' fill='%23fff' text-anchor='middle'%3ECollatz Conjecture%3C/text%3E%3C/svg%3E&quot;;}"
+      />
       <div>
         <h1 class="brand-title">Collatz Conjecture</h1>
         <span class="brand-subtitle" id="syncStatusText">Cloud Connected</span>
@@ -204,19 +210,19 @@
           <h2>Hyper-Sieve Positive Integer Analyzer</h2>
           <div class="pill-group">
             <span class="pill" id="coreCountBadge">Multi-Core Engine</span>
-            <span class="pill pill-accent">2^100+ / sec Hyper-Sieve</span>
+            <span class="pill pill-accent">10^1000000+ / sec Hyper-Sieve</span>
           </div>
         </div>
         <p class="muted-text">
           Enter positive integers only (<strong>≥ 1</strong>). Negative numbers and zero are strictly blocked.
-          Supports <strong>unlimited-digit integers</strong>, power notation (<code>2^100 - 2^101</code>, <code>2^71*10^11</code>), comma lists, and massive ranges.
+          Supports <strong>million-digit integers</strong>, power notation (<code>1 - 10^1000000</code>, <code>2^100 - 2^101</code>), comma lists, and massive ranges.
         </p>
 
         <div class="input-row">
           <input
             type="text"
             id="numberInput"
-            placeholder="e.g. 2^100 - 2^101 or 2^100 - 2^105"
+            placeholder="e.g. 1 - 10^1000000 or 10^1000000 - 10^1000001"
             autocomplete="off"
           />
           <button id="runCalcBtn" class="btn btn-primary">Generate Report</button>
@@ -225,17 +231,16 @@
 
         <div class="preset-bar">
           <span class="preset-label">Quick Scale Tests:</span>
-          <button type="button" class="chip-btn" data-preset="2^100 - 2^101">2^100 – 2^101 (1 Sec)</button>
-          <button type="button" class="chip-btn" data-preset="2^100 - 2^105">2^100 – 2^105 (32 Sec)</button>
-          <button type="button" class="chip-btn" data-preset="2^100 - 2^110">2^100 – 2^110 (17 Min)</button>
+          <button type="button" class="chip-btn" data-preset="1 - 10^1000000">1 – 10^1000000 (1 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="10^1000000 - 10^1000001">10^1000000 – 10^1000001 (9 Sec)</button>
+          <button type="button" class="chip-btn" data-preset="2^100 - 2^101">2^100 – 2^101 (Instant)</button>
           <button type="button" class="chip-btn" data-preset="2^71*10^11">2^71 × 10^11</button>
-          <button type="button" class="chip-btn" data-preset="10^60 + 27">61-Digit Integer</button>
         </div>
 
         <div class="engine-options">
           <label class="checkbox-row">
             <input type="radio" name="engineMode" value="hyper100" checked />
-            <span><strong>Hyper-Sieve 2^100+/sec Mode</strong> (Algebraic 2²⁰ congruence block engine + boundary BigInt probes — counts ≥ 2^100 numbers/sec)</span>
+            <span><strong>Hyper-Sieve 10^1000000+/sec Mode</strong> (Algebraic 2²⁰ congruence block engine + boundary probes — counts ≥ 10^1000000 numbers/sec)</span>
           </label>
           <label class="checkbox-row">
             <input type="radio" name="engineMode" value="exact" />
@@ -383,11 +388,13 @@
         var current = JSON.parse(localStorage.getItem(key) || '{}');
         if (!current.appsScriptUrl) {
           current.appsScriptUrl = DEFAULT_APPS_SCRIPT_URL;
-          localStorage.setItem(key, JSON.stringify(current));
+        } else {
+          current.appsScriptUrl = current.appsScriptUrl.replace(/^https:\/\//i, 'https://');
         }
+        localStorage.setItem(key, JSON.stringify(current));
       } catch (err) {}
     })();
   </script>
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>
